@@ -4,7 +4,7 @@
 
 CarOps replaces the crowded launcher on an Android car head unit with one calm screen: the map, your speed, your music, and what your car needs next. No root, no account, no ads, and you can go back to the original home screen at any time.
 
-**[Install it with an AI assistant](#install)** · [Problems and answers](FAQ.md) · [Latest release](https://github.com/homelouis/CarOpsLauncher/releases/latest)
+**[Install it with an AI assistant](#install)** · [Problems and answers](FAQ.md) · [Reddit](https://www.reddit.com/r/CarOpsLauncher/) · [Latest release](https://github.com/homelouis/CarOpsLauncher/releases/latest)
 
 ## Your car reminds you before it is due
 
@@ -58,7 +58,7 @@ Switch by hand or let it change with the time of day. Choose one of five backgro
 | Checked in an emulator | 1024x600, 1280x720, 1280x800, 1920x720, 1920x1080 |
 | Not ready yet | Portrait screens |
 
-It has run on one real unit so far. If you try it on another, [tell us how it went](https://github.com/homelouis/CarOpsLauncher/issues).
+It has run on one real unit so far. If you try it on another, tell us how it went on [Reddit](https://www.reddit.com/r/CarOpsLauncher/) or in [GitHub issues](https://github.com/homelouis/CarOpsLauncher/issues).
 
 ## Install
 

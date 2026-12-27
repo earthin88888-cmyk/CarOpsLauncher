@@ -179,7 +179,7 @@ No. Turn it off when finished. Updates and everything else in CarOps work withou
 
 ## Still stuck
 
-Go back to the factory home screen if the unit cannot be used. Then help the person write a report at https://github.com/homelouis/CarOpsLauncher/issues with:
+Go back to the factory home screen if the unit cannot be used. Then help the person write a report at https://github.com/homelouis/CarOpsLauncher/issues, or as a post on https://www.reddit.com/r/CarOpsLauncher/ if they prefer Reddit, with:
 
 - what they did, what they expected and what happened,
 - the unit's model and Android version, and the CarOps version from Settings > System,

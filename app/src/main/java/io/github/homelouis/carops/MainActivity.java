@@ -70,6 +70,7 @@ import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
 public class MainActivity extends Activity {
+    private static final long SKIP_MS = 24 * 3_600_000L;
     private static final int PICK_PHOTO = 1, ASK_LOCATION = 2, SLOTS = 6;
     private static final int HOME = 0, APPS = 1, SETTINGS = 2, CARE = 3;
     private static final int FREEFORM = 5; // Android's windowing mode for apps in a window.
@@ -127,10 +128,10 @@ public class MainActivity extends Activity {
     private long mapDockedAt, touchedAt, resizedAt;
     private int mapReturns;
 
-    // A newer release must be installed, but it is only shown while the car is parked.
+    // A newer release covers Home until it is installed or skipped for a day, but only while the car is parked.
     private Update update;
-    private boolean updateShown, checking, installing, installFailed;
-    private long nextCheck, movedAt, laterUntil;
+    private boolean updateShown, checking, installing;
+    private long nextCheck, movedAt;
 
     private final BroadcastReceiver installs = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -362,7 +363,12 @@ public class MainActivity extends Activity {
         return drive.speed <= 5 && (movedAt == 0 || drive.speed >= 0 && SystemClock.elapsedRealtime() - movedAt > 180_000);
     }
 
-    private boolean mustUpdate() { return update != null && parked() && SystemClock.elapsedRealtime() >= laterUntil; }
+    private boolean mustUpdate() { return update != null && parked() && !skipped(); }
+
+    private boolean skipped() {
+        long left = prefs.getLong("skipUntil", 0) - System.currentTimeMillis();
+        return update.version.equals(prefs.getString("skip", "")) && left > 0 && left <= SKIP_MS; // The clock may have been set back.
+    }
 
     /** Every six hours, or in half an hour when it fails, for example without internet. */
     private void checkUpdate(boolean asked) {
@@ -377,7 +383,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 checking = false;
                 nextCheck = SystemClock.elapsedRealtime() + (fine ? 6 * 3_600_000L : 1_800_000L);
-                if (u != null) { update = u; if (asked) laterUntil = 0; }
+                if (u != null) { update = u; if (asked) prefs.edit().remove("skip").apply(); }
                 if (asked && u == null) say(fine ? Lang.t("ใช้เวอร์ชันล่าสุดอยู่แล้ว", "You have the latest version") : Lang.t("ตรวจอัปเดตไม่ได้ ลองใหม่ตอนมีเน็ต", "Could not check. Try again with internet"));
                 if (mustUpdate() != updateShown) build();
             });
@@ -387,8 +393,6 @@ public class MainActivity extends Activity {
     private void installUpdate() {
         if (!getPackageManager().canRequestPackageInstalls()) {
             say(Lang.t("อนุญาตให้ CarOps ติดตั้งแอปก่อน แล้วกลับมากดอีกครั้ง", "Allow CarOps to install apps, then come back and tap again"));
-            installFailed = true; // Never lock the owner out of Home.
-            build();
             open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", getPackageName(), null)));
             return;
         }
@@ -402,7 +406,7 @@ public class MainActivity extends Activity {
 
     private void installEnded() {
         installing = false;
-        installFailed = true;
+        say(Lang.t("ยังไม่ได้อัปเดต", "Not updated"));
         build();
     }
 
@@ -414,7 +418,7 @@ public class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         sheet.addView(logo, size(190, 190, 0));
-        TextView title = text(Lang.t("มีเวอร์ชันใหม่ ต้องอัปเดตก่อนใช้งานต่อ", "A new version is required"), 34, look.ink, true);
+        TextView title = text(Lang.t("มีเวอร์ชันใหม่", "New version available"), 34, look.ink, true);
         title.setGravity(Gravity.CENTER);
         sheet.addView(title, size(900, -2, 0));
         gap(sheet, 10);
@@ -425,14 +429,12 @@ public class MainActivity extends Activity {
         sheet.addView(about, size(900, -2, 0));
         gap(sheet, 28);
         sheet.addView(pill(installing ? Lang.t("กำลังติดตั้ง...", "Installing...") : Lang.t("อัปเดตเลย", "Update now"), look.accent, look.onAccent, v -> { if (!installing) installUpdate(); }), size(420, 76, 0));
-        if (installFailed || installing) {
-            gap(sheet, 14);
-            sheet.addView(pill(Lang.t("ไว้ทีหลัง (1 ชั่วโมง)", "Later (1 hour)"), look.soft, look.ink, v -> {
-                laterUntil = SystemClock.elapsedRealtime() + 3_600_000;
-                installing = false;
-                build();
-            }), size(420, 64, 0));
-        }
+        gap(sheet, 14);
+        sheet.addView(pill(Lang.t("ข้ามไปก่อน", "Skip for now"), look.soft, look.ink, v -> {
+            installing = false;
+            prefs.edit().putString("skip", update.version).putLong("skipUntil", System.currentTimeMillis() + SKIP_MS).apply();
+            build();
+        }), size(420, 64, 0));
         return sheet;
     }
 

@@ -102,7 +102,7 @@ It needs internet and a location. Check that the unit is online and that Setting
 ### The music card says "Nothing playing" (ยังไม่ได้เล่นเพลง) while music plays
 
 1. Settings > System > Music control (ตั้งค่า > ระบบ > ควบคุมเพลง) must say Allowed. If not, tap Allow and turn on CarOps.
-2. Settings > Music (ตั้งค่า > เพลง): choose  (อัตโนมัติ), or the app that is playing. With one app chosen, the card ignores all others.
+2. Settings > Music (ตั้งค่า > เพลง): choose Auto (อัตโนมัติ), or the app that is playing. With one app chosen, the card ignores all others.
 3. The radio, AUX and some phone-link apps may not tell Android what is playing. Then the card cannot show it.
 
 ### Volume or brightness does not change

@@ -35,7 +35,7 @@ adb logcat -d -b crash
 
 1. The screen must be on, and USB debugging must be on in Developer options.
 2. The computer and the unit must be on the same Wi-Fi. Guest networks and some phone hotspots block devices from seeing each other. Try another network or a USB cable.
-3. The Q11 uses port 7575, not the usual 5555.
+3. The port is usually 5555, but some units use 7575. `adb mdns services` may show it.
 4. On a Mac, "No route to host" usually means macOS is blocking the terminal or assistant app: System Settings > Privacy & Security > Local Network, allow it, restart that app.
 5. With a cable, try another cable and another USB port. Some cables only charge.
 
@@ -49,7 +49,7 @@ Unplug phones and close Android emulators, or choose the car with `-s SERIAL`.
 
 ### Developer options is not in Settings
 
-Open About in the unit's settings and tap "Build number" 7 times. If the unit asks for a password, ask the shop that installed it or Alpha Coustic. Do not guess passwords.
+Open About in the unit's settings and tap "Build number" 7 times. If the unit asks for a password, ask the shop that installed it or the maker. Do not guess passwords.
 
 ## Home screen
 
@@ -147,7 +147,7 @@ Shortcuts > Car settings (ทางลัด > ตั้งค่ารถ).
 
 ### Does it work on other car screens?
 
-It is made for the Alpha Coustic Q11 (2000x1200, Android 11) and has only been tested on that unit. It needs Android 11 or newer. Other units may show it wrongly.
+It needs Android 11 or newer (`adb shell getprop ro.build.version.sdk` must say 30 or more, whatever the unit's settings show) and a landscape screen. It has run on one real unit with a 2000x1200 screen. 1024x600, 1280x720, 1280x800, 1920x720 and 1920x1080 were checked in an emulator only. Portrait screens are not ready yet.
 
 ### Does it need root, or change the unit's software?
 

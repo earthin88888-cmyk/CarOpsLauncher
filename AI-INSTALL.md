@@ -12,7 +12,7 @@
 
 The rest is for the assistant.
 
-You are installing a ready-made home screen app on an Alpha Coustic Q11 car head unit, over ADB. Nothing is built, rooted or flashed, and the factory home screen stays installed. Run the commands yourself. The person only touches the car screen. Talk to them in their language, in short plain sentences, without ADB jargon.
+You are installing a ready-made home screen app on an Android car head unit, over ADB. Nothing is built, rooted or flashed, and the factory home screen stays installed. Run the commands yourself. The person only touches the car screen. Talk to them in their language, in short plain sentences, without ADB jargon.
 
 ## Rules
 
@@ -56,8 +56,8 @@ Ask the person to:
 Then find the unit:
 
 1. `adb devices`. With a cable it is listed already. `unauthorized` means they still have to accept on the car screen.
-2. On Wi-Fi: `adb mdns services`. A Q11 shows up as `_adb._tcp` with its address, normally on port **7575**. Then `adb connect ADDRESS:7575`.
-3. If nothing is listed, ask for the unit's IP address (Wi-Fi details on the unit) and try `adb connect IP:7575`, then `adb connect IP:5555`. Do not scan the network.
+2. On Wi-Fi: `adb mdns services`. The unit may show up as `_adb._tcp` with its address and port. Then `adb connect ADDRESS:PORT`.
+3. If nothing is listed, ask for the unit's IP address (Wi-Fi details on the unit) and try `adb connect IP:5555`, then `adb connect IP:7575`, which some units use. Do not scan the network.
 
 Continue only with one device in state `device`. If there are several, ask which is the car. Use its serial with `-s` from here on.
 
@@ -65,14 +65,14 @@ Check that it is the right unit:
 
 ```
 adb shell getprop ro.build.version.sdk
+adb shell getprop ro.product.model
 adb shell wm size
-adb shell pm list packages com.spd.home
 ```
 
-Expected on a Q11: `30` (its settings screen says Android 14, but the system is Android 11), `1200x2000` or `2000x1200`, and `package:com.spd.home`.
-
-- SDK below 30: stop, the app cannot be installed.
-- Size or package differs: this is not the unit CarOps was made for. Say so, and continue only if the person confirms it is the car screen and wants to try.
+- **SDK:** must be `30` or higher (Android 11). Below 30, stop: the app cannot be installed. Trust this number, not the version in the unit's settings. Many units show a newer Android than they run.
+- **Model:** if it looks like a phone, tablet or TV, stop and ask which device is the car screen.
+- **Size:** CarOps is made for landscape. Some units report the size sideways, such as `1200x2000`, so ask the person whether the screen is wider than it is tall. If it is taller, say that the layout is not ready for portrait screens, and continue only if they still want to try.
+- CarOps has run on one real unit with a 2000x1200 screen. For any other screen, say that it may need adjusting and that the original home screen can be restored.
 
 ## 3. Save what is needed to undo
 
@@ -81,7 +81,7 @@ Do this before any change. If the files below already exist from an earlier run,
 1. `adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`
 
    The last line is the current home screen, such as `com.spd.home/.FullscreenActivity`. Save it to `carops/original-home.txt`.
-   - `io.github.homelouis.carops/...`: CarOps is already Home. Do not save it. Use `com.spd.home/.FullscreenActivity` if that package exists.
+   - `io.github.homelouis.carops/...`: CarOps is already Home. Do not save it. List the choices as in the next point and ask the person which one is the original.
    - `ResolverActivity` or nothing: no default is set. List the choices with `adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME` and ask the person.
 2. `adb shell settings get global enable_freeform_support`
 
@@ -139,7 +139,7 @@ Wait about 8 seconds, then:
    adb shell rm /data/local/tmp/carops.png
    ```
 
-   On a Q11 the picture is sideways: turn it 90 degrees clockwise. You should see the clock, speedometer, music card, app bar, and Google Maps in the left card.
+   On some units the picture is sideways: turn it 90 degrees clockwise. You should see the clock, speedometer, music card, app bar, and Google Maps in the left card.
 
 If 1, 2 or 3 fails, go back to the factory home screen and tell the person.
 
@@ -173,7 +173,7 @@ adb shell cmd package set-home-activity --user 0 ORIGINAL_HOME
 adb shell input keyevent KEYCODE_HOME
 ```
 
-`ORIGINAL_HOME` is the line in `original-home.txt`. Without that file on a Q11, use `com.spd.home/.FullscreenActivity`.
+`ORIGINAL_HOME` is the line in `original-home.txt`. Without that file, list the home screens with the `query-activities` command from step 3 and ask the person.
 
 Put the window setting back: if `original-freeform.txt` says `null`, run `adb shell settings delete global enable_freeform_support`. If it holds a number, run `adb shell settings put global enable_freeform_support NUMBER`. Without the file, leave the setting alone.
 

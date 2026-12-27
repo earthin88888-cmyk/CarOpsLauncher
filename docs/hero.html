@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CarOps hero banner</title>
+<style>
+  /* Rendered at 1280 x 582 CSS px, scale 2 -> docs/hero.png (2560 x 1164). */
+  @font-face { font-family: Saira; src: url("../app/src/main/assets/saira.ttf"); font-weight: 100 900; font-stretch: 50% 125%; }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1280px; height: 582px; overflow: hidden; background: transparent; }
+
+  .hero {
+    position: relative; width: 1280px; height: 582px; overflow: hidden; border-radius: 28px;
+    background:
+      radial-gradient(620px 420px at 282px 291px, #0d1a2b 0%, rgba(13, 26, 43, 0) 100%),
+      linear-gradient(#07090d, #05070a 70%, #030406);
+  }
+  svg { position: absolute; inset: 0; width: 1280px; height: 582px; }
+
+  /* The dial is the banner's centre of gravity: the words are its readout. */
+  .readout { position: absolute; z-index: 1; left: 82px; top: 163px; width: 400px; text-align: center; color: #fff; font-family: Saira; }
+  h1 { font-size: 112px; line-height: 1; font-weight: 640; letter-spacing: -2px; }
+  p  { margin-top: 10px; font-size: 39px; line-height: 44px; font-weight: 480; color: #d3dfec; }
+
+  /* Top of the dashboard, catching the light of the dial and the display. */
+  .dash {
+    position: absolute; left: -260px; top: 506px; width: 2270px; height: 900px;
+    border-radius: 50% / 300px; border-top: 1.5px solid rgba(140, 200, 255, .42);
+    background:
+      radial-gradient(460px 74px at 1135px 0, rgba(77, 181, 255, .30), rgba(77, 181, 255, 0)),
+      radial-gradient(330px 90px at 545px 34px, rgba(31, 125, 255, .34), rgba(31, 125, 255, 0)),
+      linear-gradient(#0c131c, #05070a 80px);
+  }
+
+  /* The car display. The inner box is the app only: 2000 x 1074 px of the
+     screenshot, starting under the 36 px status bar. Whatever is below is cut. */
+  .display {
+    position: absolute; left: 496px; top: 74px; width: 758px; height: 412px; padding: 9px;
+    border-radius: 27px; background: linear-gradient(#1b2028, #0a0c10 30%, #07080b);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .13),
+      inset 1px 0 0 1px rgba(107, 243, 255, .28),
+      0 0 60px -6px rgba(46, 155, 255, .20),
+      0 30px 26px -22px rgba(0, 0, 0, .9);
+  }
+  .app { width: 740px; height: 394px; overflow: hidden; border-radius: 19px; background: #000; }
+  .app img { display: block; width: 740px; margin-top: -13.32px; }
+</style>
+</head>
+<body>
+<div class="hero">
+  <svg viewBox="0 0 1280 582" fill="none">
+    <defs>
+      <linearGradient id="lit" x1="-185" y1="185" x2="205" y2="-165" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#1463ff"/><stop offset=".5" stop-color="#2e9bff"/><stop offset="1" stop-color="#6bf3ff"/>
+      </linearGradient>
+      <filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+      <filter id="b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter>
+      <radialGradient id="fade" cx="282" cy="291" r="1010" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/>
+      </radialGradient>
+      <mask id="far"><rect width="1280" height="582" fill="url(#fade)"/></mask>
+    </defs>
+
+    <!-- the same dial, echoing out into the cabin -->
+    <g mask="url(#far)" stroke="#9fc4e8">
+      <g transform="translate(282 291)">
+        <circle r="352" stroke-opacity=".24"/>
+        <circle r="560" stroke-opacity=".34"/>
+        <circle r="985" stroke-opacity=".4"/>
+        <circle r="372" stroke-opacity=".32" stroke-width="14" pathLength="360" stroke-dasharray=".22 1.78"/>
+        <circle r="1004" stroke-opacity=".6" stroke-width="20" pathLength="360" stroke-dasharray=".1 .9"/>
+        <circle r="460" stroke-opacity=".055" stroke-width="120"/>
+      </g>
+    </g>
+
+    <g transform="translate(282 291)">
+      <!-- light thrown by the lit arc -->
+      <path d="M-185.3 185.3A262 262 0 1 1 196.5 -173.3" stroke="#1f7dff" stroke-width="40" stroke-opacity=".42" filter="url(#b2)"/>
+      <!-- unlit track, 270 degrees -->
+      <path d="M-185.3 185.3A262 262 0 1 1 185.3 185.3" stroke="#202833" stroke-width="24" stroke-linecap="round"/>
+      <path d="M-185.3 185.3A262 262 0 1 1 196.5 -173.3" stroke="#2e9bff" stroke-width="24" stroke-opacity=".6" filter="url(#b1)"/>
+      <!-- lit part, ends at the display -->
+      <path d="M-185.3 185.3A262 262 0 1 1 196.5 -173.3" stroke="url(#lit)" stroke-width="24"/>
+      <circle cx="-185.3" cy="185.3" r="12" fill="#1463ff"/>
+      <!-- scale over 270 degrees: 50 minor steps, 10 major -->
+      <g stroke="#e8f3ff">
+        <path d="M238 0A238 238 0 1 1 12.46 -237.67" stroke-width="8" stroke-opacity=".5" pathLength="273" stroke-dasharray=".5 4.9" transform="rotate(134.75)"/>
+        <path d="M233 0A233 233 0 1 1 12.19 -232.68" stroke-width="18" pathLength="273" stroke-dasharray=".9 26.1" transform="rotate(134.55)"/>
+      </g>
+      <!-- needle -->
+      <path d="M155.3 -136.9L204.8 -180.5" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+    </g>
+  </svg>
+
+  <div class="readout">
+    <h1>CarOps</h1>
+    <p>A clean home<br>screen for Android<br>car screens.</p>
+  </div>
+
+  <div class="dash"></div>
+
+  <div class="display"><div class="app"><img src="screenshots/home-dark.png" alt=""></div></div>
+</div>
+</body>
+</html>

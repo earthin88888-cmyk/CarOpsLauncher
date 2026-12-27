@@ -10,10 +10,11 @@ import android.view.animation.LinearInterpolator;
 
 import java.util.Locale;
 
-/** Speedometer, 0 to 180 km/h over 270 degrees. */
+/** Speedometer, 0 to 180 km/h over 270 degrees. "Bare" shows only the figures, for lying straight on a picture. */
 final class GaugeView extends View {
     static final int MAX = 180;
     private final Look look;
+    private final boolean bare;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF arc = new RectF(-160, -160, 160, 160);
     private float shown;
@@ -22,9 +23,10 @@ final class GaugeView extends View {
     private String fuel, trip, tripName;
     private ValueAnimator anim;
 
-    GaugeView(Context c, Look look) {
+    GaugeView(Context c, Look look, boolean bare) {
         super(c);
         this.look = look;
+        this.bare = bare;
         setSpeed(-1, false);
     }
 
@@ -57,6 +59,7 @@ final class GaugeView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        if (bare) { drawBare(c); return; }
         float s = Math.min(getWidth() / 360f, getHeight() / 292f);
         c.translate(getWidth() / 2f, (getHeight() - 292 * s) / 2 + 170 * s);
         c.scale(s, s);
@@ -104,6 +107,37 @@ final class GaugeView extends View {
         boolean both = fuel != null && trip != null;
         if (fuel != null) figure(c, both ? -42 : 0, fuel, Lang.t("กม./ล.", "km/L"));
         if (trip != null) figure(c, both ? 27 : 0, trip, tripName);
+    }
+
+    private void drawBare(Canvas c) {
+        float w = getWidth(), h = getHeight(), n = Math.min(h * .72f, w * .42f), small = Math.max(20 * look.u, n * .17f), mid = w / 2;
+        boolean info = fuel != null || trip != null;
+        float base = info ? h * .5f + n * .24f : h / 2 + n * .36f;
+        String s = speed < 0 ? "--" : String.valueOf(speed), unit = speed < 0 ? Lang.t("รอ GPS", "No GPS") : Lang.t("กม./ชม.", "km/h");
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(Look.face(getContext(), true));
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setShadowLayer(16 * look.u, 0, 2 * look.u, look.shade);
+        p.setTextSize(small);
+        float uw = p.measureText(unit);
+        p.setTextSize(n);
+        float sw = p.measureText(s), x = mid - (sw + uw + n * .1f) / 2;
+        p.setColor(over ? look.warn : look.ink);
+        c.drawText(s, x, base, p);
+        p.setTextSize(small);
+        p.setColor(look.ink);
+        c.drawText(unit, x + sw + n * .1f, base, p);
+        p.clearShadowLayer();
+        if (!info) return;
+        String line = (fuel == null ? "" : fuel + " " + Lang.t("กม./ล.", "km/L")) + (fuel != null && trip != null ? "     " : "") + (trip == null ? "" : tripName.replace(Lang.t(" กม.", " km"), "") + " " + trip + Lang.t(" กม.", " km"));
+        p.setTypeface(Look.face(getContext(), false));
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(21 * look.u);
+        float lw = p.measureText(line) / 2 + 20 * look.u, y = Math.min(h - 40 * look.u, base + n * .12f);
+        p.setColor(look.veil);
+        c.drawRoundRect(mid - lw, y, mid + lw, y + 38 * look.u, 14 * look.u, 14 * look.u, p);
+        p.setColor(look.ink);
+        c.drawText(line, mid, y + 26.5f * look.u, p);
     }
 
     private void figure(Canvas c, float x, String value, String name) {

@@ -1,0 +1,291 @@
+package io.github.homelouis.carops;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Matrix;
+import android.opengl.GLES30;
+import android.opengl.GLSurfaceView;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.Choreographer;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
+
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+/**
+ * The moving backgrounds. It lies behind the window, so the cards above it are not redrawn when it moves.
+ * It draws only as often as needed: every frame, half of them, or once a second when nothing changes.
+ */
+final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Choreographer.FrameCallback {
+    static final List<String> SCENES = List.of("road", "sky", "terrain", "bars", "glow", "rings");
+    static final List<String> CARS = List.of("civic", "suv", "pickup", "ev", "sport");
+    static final String WHOLE = "#version 300 es\nin vec2 p;uniform vec4 v;out vec2 q;void main(){q=v.xy+vec2(p.x*.5+.5,.5-p.y*.5)*v.zw;gl_Position=vec4(p,0,1);}";
+    private static final int[] WIDTHS = {1500, 1250, 1000, 800, 640}; // Pixels drawn across; the screen's own hardware enlarges it.
+    private static final int SHOT = 480;
+
+    /** What the driver chose and what the car does now. The screen thread writes it, the drawing thread reads it. */
+    static final class State {
+        volatile String scene = "road", air = "dry", night = "city", car = "civic", colour = "grey", motion = "full";
+        volatile boolean dark, playing;
+        volatile float speed, steer, hour = 12, share, dialX = 588, dialY = 400;
+        volatile int code;
+    }
+
+    final State state;
+    private final Consumer<Bitmap> onShot;
+    private final Runnable onFail;
+    private final ExecutorService worker;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final float[] view = {0, 54, 1250, 696};
+
+    // Screen thread.
+    private boolean showing;
+    private int level = 1, tick;
+    private final Runnable slow = this::next;
+
+    // Drawing thread.
+    private Gl gl;
+    private Road road;
+    private Gl.Program flat;
+    private int wide, high, frames, skipped;
+    private long last, measured;
+    private double t;
+    private final float[] skies = new float[6];
+    private boolean firstSky = true;
+    private volatile boolean busy = true, loaded;
+    private volatile long shotDue;
+    private String shotOf = "";
+
+    static boolean supported(Context c) {
+        return c.getSystemService(ActivityManager.class).getDeviceConfigurationInfo().reqGlEsVersion >= 0x30000;
+    }
+
+    LiveView(Context c, State state, ExecutorService worker, Consumer<Bitmap> onShot, Runnable onFail) {
+        super(c);
+        this.state = state;
+        this.worker = worker;
+        this.onShot = onShot;
+        this.onFail = onFail;
+        setEGLContextClientVersion(3);
+        setEGLConfigChooser(8, 8, 8, 0, 0, 0);
+        setPreserveEGLContextOnPause(true);
+        setRenderer(this);
+        setRenderMode(RENDERMODE_WHEN_DIRTY);
+    }
+
+    // ---- When to draw (screen thread) ----
+
+    void show(boolean on) {
+        if (on == showing) return;
+        showing = on;
+        main.removeCallbacks(slow);
+        Choreographer.getInstance().removeFrameCallback(this);
+        if (on) next();
+    }
+
+    /** Something was changed by hand: draw now, and give the glass a new picture. */
+    void changed() {
+        shotDue = SystemClock.uptimeMillis() + 2500;
+        busy = true;
+        main.removeCallbacks(slow);
+        Choreographer.getInstance().removeFrameCallback(this);
+        if (showing) next();
+    }
+
+    private void next() {
+        requestRender();
+        schedule();
+    }
+
+    private void schedule() {
+        if (!showing) return;
+        if (busy) Choreographer.getInstance().postFrameCallback(this);
+        else main.postDelayed(slow, state.motion.equals("off") ? 5000 : 500);
+    }
+
+    @Override public void doFrame(long nanos) {
+        if (state.motion.equals("full") || !loaded || ++tick % 2 == 0) requestRender();
+        schedule();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        size();
+    }
+
+    private void size() {
+        int w = getWidth(), h = getHeight();
+        if (w == 0 || h == 0) return;
+        float u = Math.min(w / 1250f, h / 696f);
+        int across = Math.min(w, WIDTHS[level]), down = Math.round(across * h / (float) w);
+        // The car stays between the cards, which are stretched to fill a wider screen.
+        float vw = w / u, vh = h / u;
+        queueEvent(() -> { view[0] = 640 - 640 * vw / 1250; view[1] = 750 - vh; view[2] = vw; view[3] = vh; });
+        getHolder().setFixedSize(across, down);
+    }
+
+    // ---- Drawing thread ----
+
+    @Override public void onSurfaceCreated(GL10 g, EGLConfig c) {
+        if (gl != null) gl.drop();
+        road = null;
+        flat = null;
+        loaded = false;
+        shotOf = "";
+        gl = new Gl(getContext().getAssets(), worker, this::queueEvent);
+        try {
+            road = new Road(gl, view);
+            flat = gl.program(WHOLE, "flat.glsl");
+        } catch (IOException e) {
+            Log.e("CarOps", "background", e);
+            road = null;
+            main.post(onFail);
+        }
+    }
+
+    @Override public void onSurfaceChanged(GL10 g, int w, int h) {
+        wide = w;
+        high = h;
+        last = 0;
+    }
+
+    @Override public void onDrawFrame(GL10 g) {
+        if (road == null || flat == null) { busy = false; return; }
+        long now = SystemClock.elapsedRealtimeNanos();
+        float dt = last == 0 ? 0 : (now - last) / 1e9f;
+        boolean still = state.motion.equals("off");
+        measure(dt);
+        last = now;
+        // With motion off, one big step lets light and weather settle at once and nothing travels.
+        step(still ? 0 : Math.min(dt, .1f), still);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, wide, high);
+        boolean ok = paint();
+        if (!ok) { GLES30.glClearColor(.04f, .06f, .09f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
+        boolean done = ok && gl.idle();
+        if (done && !loaded) { loaded = true; measured = 0; }
+        boolean moves = !still && (!state.scene.equals("road") && (!state.scene.equals("bars") || state.playing) || road.moving());
+        busy = !done || moves;
+        String what = state.scene + state.car + state.colour + state.air + state.night + state.dark + state.code + Math.round(state.hour * 4);
+        if (ok && (done || SystemClock.uptimeMillis() > shotDue + 6000) && (shotOf.isEmpty() || SystemClock.uptimeMillis() >= shotDue) && !what.equals(shotOf)) {
+            shotOf = what;
+            shoot();
+        }
+    }
+
+    /** When frames keep coming late, draw fewer pixels instead. */
+    private void measure(float dt) {
+        if (!loaded || !busy || dt == 0 || dt > .5f) { frames = 0; measured = 0; return; }
+        measured += (long) (dt * 1e9f);
+        if (++frames < 90) return;
+        float ms = measured / 1e6f / frames;
+        frames = 0;
+        measured = 0;
+        if (Log.isLoggable("CarOpsLive", Log.DEBUG)) Log.d("CarOpsLive", ms + " ms at " + wide + "x" + high);
+        if (ms > (state.motion.equals("full") ? 24 : 42) && ++skipped >= 2) {
+            skipped = 0;
+            main.post(() -> { if (level < WIDTHS.length - 1) { level++; size(); } });
+        }
+    }
+
+    private void step(float dt, boolean still) {
+        State s = state;
+        t += dt;
+        road.hour = s.hour;
+        road.air = s.air;
+        road.night = s.night;
+        road.car = s.car;
+        road.colour = s.colour;
+        road.gentle = s.motion.equals("gentle");
+        road.speed = still ? 0 : Math.max(0, s.speed);
+        road.steer = still ? 0 : s.steer;
+        if (s.scene.equals("road")) road.step(still ? 5 : dt);
+    }
+
+    private boolean paint() { return state.scene.equals("road") ? road.draw() : paintFlat(); }
+
+    private boolean paintFlat() {
+        String scene = state.scene;
+        Gl.Picture a = null, b = null, c1 = null, c2 = null;
+        float mixed = 0, rain = 0, night = 0;
+        if (scene.equals("sky")) {
+            float h = state.hour;
+            rain = state.code > 48 ? state.code <= 57 ? .5f : 1 : 0;
+            int goal = rain > 0 ? 4 : state.code == 3 && h >= 6 && h < 18.4f ? 5 : h < 5.3f || h >= 19 ? 0 : h < 7 ? 1 : h >= 17.2f ? 2 : 3;
+            int one = goal, two = goal;
+            for (int i = 0; i < 6; i++) {
+                skies[i] = firstSky || state.motion.equals("off") ? i == goal ? 1 : 0 : skies[i] + ((i == goal ? 1 : 0) - skies[i]) * .03f;
+                if (i != goal && skies[i] > .01f && (two == goal || skies[i] > skies[two])) two = i;
+            }
+            firstSky = false;
+            a = sky(one);
+            b = two == one ? a : sky(two);
+            c1 = gl.picture("clouds-a.webp", Gl.REPEAT, Gl.CLAMP);
+            c2 = gl.picture("clouds-b.webp", Gl.REPEAT, Gl.CLAMP);
+            if (a == null || b == null) return false;
+            mixed = two == one ? 0 : skies[two] / (skies[one] + skies[two]);
+            night = goal == 0 ? 1 : 0;
+        } else if (scene.equals("terrain")) { if ((a = gl.picture("map-terrain.webp", Gl.CLAMP, Gl.CLAMP)) == null) return false; }
+        else if (scene.equals("glow")) { if ((a = gl.picture("minimal-glow.webp", Gl.CLAMP, Gl.CLAMP)) == null) return false; }
+        GLES30.glDisable(GLES30.GL_BLEND);
+        GLES30.glUseProgram(flat.id);
+        Gl.bind(3, c2);
+        Gl.bind(2, c1);
+        Gl.bind(1, b);
+        Gl.bind(0, a);
+        GLES30.glUniform1i(flat.at("a"), 0);
+        GLES30.glUniform1i(flat.at("b"), 1);
+        GLES30.glUniform1i(flat.at("c1"), 2);
+        GLES30.glUniform1i(flat.at("c2"), 3);
+        GLES30.glUniform4fv(flat.at("v"), 1, view, 0);
+        GLES30.glUniform1i(flat.at("mode"), SCENES.indexOf(scene));
+        GLES30.glUniform1f(flat.at("t"), (float) (t % 100_000) * (state.motion.equals("gentle") ? .6f : 1));
+        GLES30.glUniform1f(flat.at("mixed"), mixed);
+        GLES30.glUniform1f(flat.at("cloud"), c1 == null || c2 == null ? 0 : night > 0 ? .25f : rain > 0 ? .35f : state.code == 0 ? .5f : 1);
+        GLES30.glUniform1f(flat.at("rain"), rain);
+        GLES30.glUniform1f(flat.at("night"), night);
+        GLES30.glUniform1f(flat.at("share"), state.share);
+        GLES30.glUniform2f(flat.at("dial"), state.dialX, state.dialY);
+        GLES30.glUniform1i(flat.at("dark"), state.dark ? 1 : 0);
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+        return true;
+    }
+
+    private Gl.Picture sky(int i) { return gl.picture("sky-" + new String[]{"night", "dawn", "dusk", "day", "rain", "cloudy"}[i] + ".webp", Gl.CLAMP, Gl.CLAMP); }
+
+    /** A small still copy: the glass blurs it, and other pages use it as their background. */
+    private void shoot() {
+        int w = SHOT, h = Math.max(1, Math.round(SHOT * high / (float) wide));
+        int[] frame = new int[1], store = new int[1];
+        GLES30.glGenFramebuffers(1, frame, 0);
+        GLES30.glGenRenderbuffers(1, store, 0);
+        GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, store[0]);
+        GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_RGBA8, w, h);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frame[0]);
+        GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_RENDERBUFFER, store[0]);
+        GLES30.glViewport(0, 0, w, h);
+        paint();
+        ByteBuffer pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
+        GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glDeleteFramebuffers(1, frame, 0);
+        GLES30.glDeleteRenderbuffers(1, store, 0);
+        for (int i = 3; i < pixels.capacity(); i += 4) pixels.put(i, (byte) 255);
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        b.copyPixelsFromBuffer(pixels);
+        Matrix flip = new Matrix();
+        flip.setScale(1, -1);
+        Bitmap up = Bitmap.createBitmap(b, 0, 0, w, h, flip, false);
+        main.post(() -> onShot.accept(up));
+    }
+}

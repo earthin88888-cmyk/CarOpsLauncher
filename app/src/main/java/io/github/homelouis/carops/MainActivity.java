@@ -72,15 +72,18 @@ import java.util.function.IntConsumer;
 public class MainActivity extends Activity {
     private static final long SKIP_MS = 24 * 3_600_000L;
     private static final int PICK_PHOTO = 1, ASK_LOCATION = 2, SLOTS = 6;
+    private static final int MAP_SLOT = SLOTS, MUSIC_SLOT = SLOTS + 1; // Chosen on the same page as the app bar.
+    private static final int DRIVE_MS = 45_000;
     private static final long PICK_MS = 10_000;
     private static final int HOME = 0, APPS = 1, SETTINGS = 2, CARE = 3;
     private static final int FREEFORM = 5; // Android's windowing mode for apps in a window.
     /** Android 11, as on the Q11, does not shrink a full-screen app that is opened again with a smaller size. */
     private static final boolean OLD_WINDOWS = Build.VERSION.SDK_INT <= 30;
     private static final String OWN_SETTINGS = "@settings", CAR_SETTINGS = "@car", AUTO = "";
-    private final String[][] sections = {{"look", Lang.t("หน้าตา", "Look")}, {"bg", Lang.t("พื้นหลัง", "Background")}, {"dock", Lang.t("แถบแอป", "App bar")}, {"music", Lang.t("เพลง", "Music")},
-            {"speed", Lang.t("ความเร็ว", "Speed")}, {"care", Lang.t("ดูแลรถ", "Car care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"sys", Lang.t("ระบบ", "System")}};
-    private final String[][] scenes = {{"gauge", Lang.t("มาตรวัด", "Gauge")}, {"plain", Lang.t("เรียบ", "Plain")}, {"hills", Lang.t("ภูเขา", "Hills")},
+    private final String[][] sections = {{"theme", Lang.t("ธีม", "Theme")}, {"road", Lang.t("รถและถนน", "Car and road")}, {"bg", Lang.t("พื้นหลัง", "Background")}, {"look", Lang.t("หน้าตา", "Look")},
+            {"apps", Lang.t("เลือกแอป", "Choose apps")}, {"care", Lang.t("ขับขี่และดูแลรถ", "Driving and care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"sys", Lang.t("ระบบ", "System")}};
+    private final String[][] scenes = {{"road", Lang.t("ถนน", "Road")}, {"sky", Lang.t("ท้องฟ้า", "Sky")}, {"terrain", Lang.t("ภูมิประเทศ", "Terrain")}, {"bars", Lang.t("คลื่นเสียง", "Sound bars")},
+            {"glow", Lang.t("แสงนุ่ม", "Soft glow")}, {"rings", Lang.t("วงแหวน", "Rings")}, {"gauge", Lang.t("มาตรวัด", "Gauge")}, {"plain", Lang.t("เรียบ", "Plain")}, {"hills", Lang.t("ภูเขา", "Hills")},
             {"wave", Lang.t("คลื่น", "Waves")}, {"city", Lang.t("เมือง", "City")}, {"photo", Lang.t("รูปของฉัน", "My photo")}};
     /** Words that identify an app: they pick the first dock and give known apps a line icon. */
     private static final Object[][] KNOWN = {
@@ -109,16 +112,27 @@ public class MainActivity extends Activity {
 
     private Look look;
     private Backdrop backdrop;
-    private FrameLayout root;
+    private FrameLayout root, stage; // stage holds the moving background with root on top.
+    private LiveView live;
+    private final LiveView.State scene = new LiveView.State();
+    private final ExecutorService pictures = Executors.newSingleThreadExecutor();
+    private final java.util.Map<String, Bitmap> thumbs = new java.util.HashMap<>();
+    private Bitmap shot;
+    private String shotScene = "";
+    private boolean liveFails, enter = true;
+    private long demoUntil;
+    private int wheelVotes;
     private int page = HOME, slot = 0, selected = 0;
     private boolean quick, wasDark, fetching;
-    private String section = "look", undo;
+    private String section = "theme", undo;
     private Bitmap photo;
 
     // Live parts of the current screen; null when that screen is not showing.
+    private boolean dateLine, dateShort, monthShort, dateWeather;
     private TextView clock, date, song, artist, volume, heading, wxTemp, wxText, wxRange;
     private ImageView art, play, mute, arrow, wxIcon;
     private Bar songBar, volumeBar;
+    private int playInk = 0xFF07243C;
     private GaugeView gauge;
     private LinearLayout strip;
     private Care.Item picked; // Chosen by tapping the strip; null shows the one due soonest.
@@ -170,7 +184,7 @@ public class MainActivity extends Activity {
             if (Intent.ACTION_TIME_TICK.equals(i.getAction()) && drive.speed < 0) drive.start();
             if ("android.media.VOLUME_CHANGED_ACTION".equals(i.getAction())
                     || "android.media.STREAM_MUTE_CHANGED_ACTION".equals(i.getAction())) { showVolume(); return; }
-            if (isDark() != wasDark || mustUpdate() != updateShown) build(); else showTime();
+            if (isDark() != wasDark || mustUpdate() != updateShown || page == HOME && look != null && !wasDark && look.dark != darkPicture(background())) build(); else showTime();
             refreshWeather();
             checkUpdate(false);
         }
@@ -180,7 +194,7 @@ public class MainActivity extends Activity {
     };
     private final Runnable dockMap = this::dockMapNow;
     private final Runnable progress = new Runnable() {
-        @Override public void run() { showProgress(); handler.postDelayed(this, 1000); }
+        @Override public void run() { showProgress(); feed(); handler.postDelayed(this, 1000); }
     };
 
     // ---- Lifecycle ----
@@ -194,12 +208,16 @@ public class MainActivity extends Activity {
         car = new CarData(this, prefs, this::showCar);
         drive = new Drive(this, prefs, car, this::onSpeed);
         photo = BitmapFactory.decodeFile(photoFile().getPath());
+        stage = new FrameLayout(this);
         root = new FrameLayout(this);
+        stage.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        // Three starts in a row that ended early: the moving background may be what this unit cannot take.
+        liveFails = !LiveView.supported(this) || prefs.getInt("liveTries", 0) >= 3;
         // The unit's own top bar takes part of the screen, so measure what is really ours.
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) { resizedAt = SystemClock.uptimeMillis(); handler.post(this::build); }
         });
-        setContentView(root);
+        setContentView(stage);
 
         IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         f.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -229,6 +247,7 @@ public class MainActivity extends Activity {
         showAll();
         refreshWeather();
         started = true;
+        if (live != null) { live.onResume(); live.show(page == HOME && !updateShown); }
         dockMapSoon();
     }
 
@@ -249,6 +268,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() {
         started = mapShown = false;
+        if (live != null) { live.show(false); live.onPause(); }
+        demoUntil = 0;
         // A window leaves us visible. If maps covered us instead, it was already open in full. Android gives apps no way
         // to shrink it, so stop trying, or Home could never be reached.
         if (mapDockedAt != 0 && SystemClock.uptimeMillis() - mapDockedAt < 3000) {
@@ -271,6 +292,7 @@ public class MainActivity extends Activity {
         unregisterReceiver(packages);
         unregisterReceiver(installs);
         worker.shutdownNow();
+        pictures.shutdownNow();
         super.onDestroy();
     }
 
@@ -322,9 +344,13 @@ public class MainActivity extends Activity {
         int keep = scroller == null ? 0 : scroller.getScrollY();
         String key = page + section;
         wasDark = isDark();
-        look = new Look(Math.min(w / 1250f, h / 696f), wasDark, prefs.getInt("glass", 4));
-        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(wasDark ? 0xFF17191C : 0xFFFBFCFD)); // Shows behind the top bar.
-        getWindow().getInsetsController().setSystemBarsAppearance(wasDark ? 0 : 8 | 16, 8 | 16); // Dark icons on a light screen.
+        updateShown = mustUpdate();
+        boolean home = page == HOME && !updateShown;
+        String bg = background();
+        boolean moving = LiveView.SCENES.contains(bg);
+        look = new Look(Math.min(w / 1250f, h / 696f), wasDark || home && darkPicture(bg), prefs.getInt("glass", 4));
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(look.dark ? 0xFF17191C : 0xFFFBFCFD)); // Shows behind the top bar.
+        getWindow().getInsetsController().setSystemBarsAppearance(look.dark ? 0 : 8 | 16, 8 | 16); // Dark icons on a light screen.
         root.removeAllViews();
         clock = date = song = artist = volume = heading = wxTemp = wxText = wxRange = null;
         art = play = mute = arrow = wxIcon = null;
@@ -335,14 +361,15 @@ public class MainActivity extends Activity {
         mapWell = null;
         scroller = null;
 
-        backdrop = new Backdrop(this, look, prefs.getString("bg", "gauge"), photo);
+        useLive(moving, bg, home);
+        backdrop = new Backdrop(this, look, bg, photo, moving && home, !moving ? null : bg.equals(shotScene) ? shot : thumb(bg));
         root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
-        updateShown = mustUpdate();
         if (updateShown) {
             coverMap();
             root.addView(updatePage(), new FrameLayout.LayoutParams(-1, -1));
         } else if (page == HOME) {
-            root.addView(home(), new FrameLayout.LayoutParams(-1, -1));
+            Theme theme = Theme.of(prefs.getString("theme", "now"));
+            root.addView(theme.id.equals("now") ? home() : home(theme), new FrameLayout.LayoutParams(-1, -1));
             if (quick) root.addView(quickPanel());
             dockMapSoon();
         } else {
@@ -485,6 +512,7 @@ public class MainActivity extends Activity {
         time.setPadding(px(28), 0, px(28), 0);
         backdrop.applyGlass(time, 30, 0);
         clock = text("", 84, look.ink, false);
+        dateLine = dateWeather = monthShort = false;
         date = text("", 21, look.ink, false);
         date.setSingleLine(false);
         date.setGravity(Gravity.END);
@@ -499,14 +527,61 @@ public class MainActivity extends Activity {
         gap(right, 20);
 
         LinearLayout mid = box(false);
-        mid.addView(gaugeCard(), size(420, -1, 0));
+        mid.addView(gaugeCard(396, false), size(420, -1, 0));
         gap(mid, 20);
-        mid.addView(musicCard(), size(0, -1, 1));
+        mid.addView(musicCard(404, 396), size(0, -1, 1));
         right.addView(mid, size(-1, 0, 396));
         gap(right, 20);
-        right.addView(dock(), size(-1, 0, 100));
+        right.addView(dock(1, false), size(-1, 0, 100));
         all.addView(right, size(0, -1, 1));
         return all;
+    }
+
+    /** The home screen of every theme but the classic one, which stretches in its own way. */
+    private View home(Theme theme) {
+        FrameLayout all = new FrameLayout(this);
+        float kx = root.getWidth() / look.u / 1250, ky = root.getHeight() / look.u / 696;
+        boolean arrive = enter && !prefs.getString("motion", "full").equals("off");
+        enter = false;
+        int n = 0;
+        for (Theme.Box b : theme.boxes) {
+            if (b.part.equals("weather") && !prefs.getBoolean("wx", true)) continue;
+            float w = b.w * kx, h = b.h * ky;
+            View v = b.part.equals("map") ? mapCard() : b.part.equals("gauge") ? gaugeCard(h, b.bare) : b.part.equals("clock") ? clockCard(w, h, b.bare, theme.has("weather"))
+                    : b.part.equals("weather") ? weatherCard() : b.part.equals("music") ? b.bare ? musicLine() : musicCard(w, h) : dock(h > 130 ? 2 : 1, b.bare);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(w), px(h));
+            lp.leftMargin = px(b.x * kx);
+            lp.topMargin = px(b.y * ky);
+            all.addView(v, lp);
+            if (!arrive || b.part.equals("map")) continue; // The real map window must not chase a moving card.
+            v.setAlpha(0);
+            v.setTranslationY(px(26));
+            v.animate().alpha(1).translationY(0).setStartDelay(60 * n++).setDuration(480).setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
+        }
+        return all;
+    }
+
+    private View clockCard(float w, float h, boolean bare, boolean weather) {
+        boolean tall = !bare && h > 200;
+        dateLine = bare || !weather && !tall;
+        LinearLayout c = box(bare || tall || dateLine);
+        c.setGravity(bare ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
+        c.setPadding(px(bare ? 0 : 24), 0, px(bare ? 0 : 24), 0);
+        if (!bare) backdrop.applyGlass(c, 30, 0);
+        clock = text("", bare ? 140 : tall ? 80 : dateLine ? 72 : Math.min(h * .52f, w * .23f), look.ink, bare);
+        date = text("", bare ? 30 : w < 340 && !tall ? 18 : 21, look.ink, false);
+        dateWeather = !weather && prefs.getBoolean("wx", true);
+        date.setSingleLine(false);
+        if (bare) for (TextView t : new TextView[]{clock, date}) t.setShadowLayer(px(16), 0, px(2), look.shade);
+        date.setGravity(bare ? Gravity.START : tall || dateLine ? Gravity.CENTER : Gravity.END);
+        if (!bare) clock.setGravity(Gravity.CENTER);
+        c.addView(clock);
+        dateShort = dateLine && !bare;
+        monthShort = !tall && w < 340;
+        LinearLayout.LayoutParams lp = tall || dateLine ? size(-1, -2, 0) : size(0, -2, 1);
+        if (tall || dateLine) lp.topMargin = -Math.round(clock.getTextSize() * .22f); // Large figures leave much air below them.
+        c.addView(date, lp);
+        return c;
     }
 
     private View mapCard() {
@@ -517,7 +592,6 @@ public class MainActivity extends Activity {
         body.setGravity(Gravity.CENTER);
         press(body, look.soft, 20, v -> openMaps());
         mapWell = body;
-        boolean waze = prefs.getString("nav", "google").equals("waze");
         FrameLayout ring = new FrameLayout(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
@@ -527,7 +601,7 @@ public class MainActivity extends Activity {
         ring.addView(arrow, new FrameLayout.LayoutParams(px(110), px(110), Gravity.CENTER));
         body.addView(ring, size(200, 200, 0));
         gap(body, 28);
-        TextView name = text(waze ? "Waze" : "Google Maps", 27, look.ink, true);
+        TextView name = text(mapName(), 27, look.ink, true);
         name.setGravity(Gravity.CENTER);
         body.addView(name, size(-1, -2, 0));
         heading = text("", 19, look.dim, false);
@@ -566,11 +640,13 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    private View gaugeCard() {
+    private View gaugeCard(float height, boolean bare) {
         LinearLayout card = box(true);
-        card.setPadding(px(20), px(16), px(20), px(16));
-        backdrop.applyGlass(card, 30, 0);
-        gauge = new GaugeView(this, look);
+        if (!bare) {
+            card.setPadding(px(20), px(height > 300 ? 16 : 10), px(20), px(height > 300 ? 16 : 6));
+            backdrop.applyGlass(card, 30, 0);
+        }
+        gauge = new GaugeView(this, look, bare);
         gauge.setOnClickListener(v -> {
             if (car.trip < 0) return;
             prefs.edit().putInt("meter", (prefs.getInt("meter", 0) + 1) % 3).apply();
@@ -583,9 +659,12 @@ public class MainActivity extends Activity {
             int[] a = new int[2], o = new int[2];
             v.getLocationInWindow(a);
             backdrop.getLocationInWindow(o);
-            backdrop.setCentre(a[0] - o[0] + v.getWidth() / 2f, a[1] - o[1] + v.getHeight() * 170 / 292f);
+            float x = a[0] - o[0] + v.getWidth() / 2f, y = a[1] - o[1] + v.getHeight() * 170 / 292f;
+            backdrop.setCentre(x, y);
+            scene.dialX = 640 - 640 * root.getWidth() / look.u / 1250 + x / look.u;
+            scene.dialY = 750 - (root.getHeight() - y) / look.u;
         }));
-        if (prefs.getBoolean("careHome", true)) {
+        if (!bare && height > 300 && prefs.getBoolean("careHome", true)) {
             gap(card, 10);
             strip = box(false);
             strip.setGravity(Gravity.CENTER_VERTICAL);
@@ -630,7 +709,9 @@ public class MainActivity extends Activity {
         else if (page == CARE && !updateShown && !(getCurrentFocus() instanceof EditText)) build();
     }
 
-    private View musicCard() {
+    private View musicCard(float w, float h) {
+        boolean big = h > 500, narrow = w < 340, low = h < 280;
+        playInk = 0xFF07243C;
         FrameLayout card = new FrameLayout(this);
         card.setBackground(round(0xFF07243C, 30));
         card.setClipToOutline(true);
@@ -638,33 +719,41 @@ public class MainActivity extends Activity {
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         card.addView(art, new FrameLayout.LayoutParams(-1, -1));
         View shade = new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x0007243C, 0xD907243C, 0xF507243C}));
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, low ? new int[]{0x8007243C, 0xD907243C, 0xF507243C} : new int[]{0x0007243C, 0xD907243C, 0xF507243C}));
         card.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout in = box(true);
-        in.setGravity(Gravity.BOTTOM);
-        in.setPadding(px(28), 0, px(28), px(20));
+        in.setGravity(low ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM);
+        in.setPadding(px(narrow ? 22 : 28), 0, px(narrow ? 22 : 28), px(low ? 0 : 20));
         in.setOnClickListener(v -> openPlayer());
-        song = text("", 27, 0xFFFFFFFF, true);
-        artist = text("", 19, 0xFFCFE4F4, false);
+        song = text("", big ? 38 : 27, 0xFFFFFFFF, true);
+        artist = text("", big ? 24 : 19, 0xFFCFE4F4, false);
         in.addView(song);
         in.addView(artist);
-        gap(in, 12);
+        gap(in, big ? 20 : 12);
         songBar = new Bar(0x47FFFFFF, 0xFFFFFFFF);
         in.addView(songBar, size(-1, 6, 0));
-        gap(in, 12);
+        gap(in, big ? 20 : 12);
         LinearLayout keys = box(false);
         keys.setGravity(Gravity.CENTER_VERTICAL);
-        keys.setPadding(px(16), 0, px(16), 0);
-        keys.addView(round(R.drawable.ic_prev, Lang.t("เพลงก่อนหน้า", "Previous track"), 72, 36, 0, 0xFFFFFFFF, v -> control(-1)), size(72, 72, 0));
+        keys.setPadding(px(narrow ? 0 : 16), 0, px(narrow ? 0 : 16), 0);
+        int side = big ? 100 : 72, mid = big ? 120 : 80;
+        keys.addView(round(R.drawable.ic_prev, Lang.t("เพลงก่อนหน้า", "Previous track"), side, side / 2, 0, 0xFFFFFFFF, v -> control(-1)), size(side, side, 0));
         keys.addView(new Space(this), size(0, 1, 1));
-        play = round(R.drawable.ic_play, Lang.t("เล่นหรือหยุด", "Play or pause"), 80, 40, 0xFFFFFFFF, 0xFF07243C, v -> control(0));
-        keys.addView(play, size(80, 80, 0));
+        play = round(R.drawable.ic_play, Lang.t("เล่นหรือหยุด", "Play or pause"), mid, mid / 2, 0xFFFFFFFF, 0xFF07243C, v -> control(0));
+        keys.addView(play, size(mid, mid, 0));
         keys.addView(new Space(this), size(0, 1, 1));
-        keys.addView(round(R.drawable.ic_next, Lang.t("เพลงถัดไป", "Next track"), 72, 36, 0, 0xFFFFFFFF, v -> control(1)), size(72, 72, 0));
+        keys.addView(round(R.drawable.ic_next, Lang.t("เพลงถัดไป", "Next track"), side, side / 2, 0, 0xFFFFFFFF, v -> control(1)), size(side, side, 0));
         in.addView(keys, size(-1, -2, 0));
-        gap(in, 12);
+        if (!low) {
+            gap(in, big ? 20 : 12);
+            in.addView(volumeRow(), size(-1, -2, 0));
+        }
+        card.addView(in, new FrameLayout.LayoutParams(-1, -1));
+        return card;
+    }
 
+    private View volumeRow() {
         LinearLayout vol = box(false);
         vol.setGravity(Gravity.CENTER_VERTICAL);
         mute = round(R.drawable.ic_vol, Lang.t("ปิดเสียง", "Mute"), 64, 32, 0x29FFFFFF, 0xFFFFFFFF, v -> changeVolume(AudioManager.ADJUST_TOGGLE_MUTE));
@@ -681,29 +770,56 @@ public class MainActivity extends Activity {
         vol.addView(level, size(0, -2, 1));
         gap(vol, 8);
         vol.addView(round(R.drawable.ic_plus, Lang.t("เพิ่มเสียง", "Volume up"), 64, 32, 0x29FFFFFF, 0xFFFFFFFF, v -> changeVolume(AudioManager.ADJUST_RAISE)), size(64, 64, 0));
-        in.addView(vol, size(-1, -2, 0));
-        card.addView(in, new FrameLayout.LayoutParams(-1, -1));
-        return card;
+        return vol;
     }
 
-    private View dock() {
-        LinearLayout bar = box(false);
-        bar.setPadding(px(12), px(8), px(12), px(8));
-        backdrop.applyGlass(bar, 34, 0);
+    /** Song and buttons in one line, straight on the background. */
+    private View musicLine() {
+        playInk = look.onAccent;
+        LinearLayout l = box(false);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout words = box(true);
+        words.setOnClickListener(v -> openPlayer());
+        song = text("", 27, look.ink, true);
+        artist = text("", 20, look.ink, false);
+        for (TextView t : new TextView[]{song, artist}) { t.setShadowLayer(px(14), 0, px(2), look.shade); words.addView(t); }
+        l.addView(words, size(0, -2, 1));
+        gap(l, 16);
+        l.addView(round(R.drawable.ic_prev, Lang.t("เพลงก่อนหน้า", "Previous track"), 72, 36, look.veil, look.ink, v -> control(-1)), size(72, 72, 0));
+        gap(l, 14);
+        play = round(R.drawable.ic_play, Lang.t("เล่นหรือหยุด", "Play or pause"), 84, 42, look.accent, look.onAccent, v -> control(0));
+        l.addView(play, size(84, 84, 0));
+        gap(l, 14);
+        l.addView(round(R.drawable.ic_next, Lang.t("เพลงถัดไป", "Next track"), 72, 36, look.veil, look.ink, v -> control(1)), size(72, 72, 0));
+        return l;
+    }
+
+    private View dock(int rows, boolean bare) {
+        LinearLayout bar = box(true);
+        bar.setPadding(px(bare ? 0 : 12), px(8), px(bare ? 0 : 12), px(8));
+        if (!bare) backdrop.applyGlass(bar, rows > 1 ? 30 : 34, 0);
+        int icon = rows > 1 ? 34 : 40, words = rows > 1 || bare ? 16 : 18;
         String[] ids = dockIds();
+        List<View> cells = new ArrayList<>();
         for (int i = 0; i < SLOTS; i++) {
             final int n = i;
-            View v = slotView(ids[i], 40, 18, look.ink);
+            View v = slotView(ids[i], icon, words, look.ink);
             press(v, 0, 26, x -> openSlot(ids[n], n));
-            v.setOnLongClickListener(x -> { slot = n; section = "dock"; go(SETTINGS); return true; });
-            bar.addView(v, size(0, -1, 1));
+            v.setOnLongClickListener(x -> { slot = n; section = "apps"; go(SETTINGS); return true; });
+            cells.add(v);
         }
-        View all = cell(getDrawable(R.drawable.ic_apps), true, Lang.t("แอป", "Apps"), 40, 18, look.ink);
+        View all = cell(getDrawable(R.drawable.ic_apps), true, Lang.t("แอป", "Apps"), icon, words, look.ink);
         press(all, 0, 26, v -> go(APPS));
-        bar.addView(all, size(0, -1, 1));
-        View screen = cell(getDrawable(R.drawable.ic_screen), true, Lang.t("ทางลัด", "Shortcuts"), 40, 18, look.ink);
-        press(screen, 0, 26, v -> { quick = !quick; build(); });
-        bar.addView(screen, size(0, -1, 1));
+        cells.add(all);
+        View screen = cell(getDrawable(R.drawable.ic_screen), true, Lang.t("ทางลัด", "Shortcuts"), icon, words, look.ink);
+        press(screen, 0, 26, v -> { quick = !quick; if (quick && panelOverMap()) coverMap(); build(); });
+        cells.add(screen);
+        int each = cells.size() / rows;
+        LinearLayout line = null;
+        for (int i = 0; i < cells.size(); i++) {
+            if (i % each == 0) bar.addView(line = box(false), size(-1, 0, 1));
+            line.addView(cells.get(i), size(0, -1, 1));
+        }
         return bar;
     }
 
@@ -722,7 +838,7 @@ public class MainActivity extends Activity {
         gap(p, 16);
         p.addView(segments("mode", "auto", true, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), size(-1, 66, 0));
         gap(p, 16);
-        p.addView(pill(Lang.t("เปลี่ยนพื้นหลัง", "Change background"), look.soft, look.ink, v -> { section = "bg"; go(SETTINGS); }), size(-1, 60, 0));
+        p.addView(pill(Lang.t("เปลี่ยนธีม รถ และพื้นหลัง", "Change theme, car and background"), look.soft, look.ink, v -> { section = "theme"; go(SETTINGS); }), size(-1, 60, 0));
         gap(p, 16);
         p.addView(sliderRow(Lang.t("ความสว่างจอ", "Brightness"), brightness()), size(-1, 56, 0));
         gap(p, 8);
@@ -762,10 +878,7 @@ public class MainActivity extends Activity {
             String id = a.component.flattenToString();
             press(v, id.equals(now) ? look.soft : 0, 28, x -> { if (choose) pick.run(id); else action.run(a); });
             v.setSelected(id.equals(now));
-            if (!choose) v.setOnLongClickListener(x -> {
-                open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", a.component.getPackageName(), null)));
-                return true;
-            });
+            if (!choose) v.setOnLongClickListener(x -> { useApp(a); return true; });
             g.addView(v, gridCell(choose ? 140 : 180));
         }
         return scroll(g);
@@ -809,24 +922,24 @@ public class MainActivity extends Activity {
                 row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "auto", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
                 row(c, Lang.t("ความสว่างหน้าจอ", "Screen brightness"), canBright() ? Lang.t("ปรับความสว่างของจอรถ", "Adjusts the car screen") : Lang.t("ต้องเปิดสิทธิ์ก่อน แตะแถบเพื่อเปิด", "Needs permission. Tap the slider to allow"), brightness(), 440, 56);
                 row(c, Lang.t("ความทึบของกระจก", "Glass opacity"), Lang.t("ทึบขึ้นจะอ่านง่ายตอนแดดแรง", "Higher is easier to read in bright sun"), glassSlider(), 440, 56);
-                row(c, Lang.t("แสงพื้นหลังตามความเร็ว", "Background glow follows speed"), Lang.t("ใช้กับพื้นหลังมาตรวัด ปิดถ้าเครื่องหน่วง", "For the gauge background. Turn off if the unit lags"), toggle("glow"), 104, 60);
+                row(c, Lang.t("แสงพื้นหลังตามความเร็ว", "Background glow follows speed"), Lang.t("ใช้กับพื้นหลังมาตรวัดและวงแหวน", "For the gauge and rings backgrounds"), toggle("glow"), 104, 60);
+                row(c, Lang.t("พื้นหลังเคลื่อนไหว", "Moving background"), Lang.t("เบาๆ จะขยับช้าลงและไม่มีฟ้าแลบ", "Gentle is slower and has no lightning"), motion(), -2, 66);
                 break;
+            case "theme": themes(c); break;
+            case "road": roadSettings(c); break;
             case "bg": backgrounds(c); break;
-            case "dock": dockEditor(c); break;
-            case "music": musicPicker(c); break;
-            case "speed":
+            case "apps": appEditor(c); break;
+            case "care":
                 row(c, Lang.t("เตือนเมื่อขับเร็วเกิน", "Speeding alert"), Lang.t("ตัวเลขความเร็วเปลี่ยนเป็นสีแดง", "The speed turns red"), toggle("alert"), 104, 60);
                 int limit = prefs.getInt("limit", 90);
                 row(c, Lang.t("เตือนที่ความเร็ว", "Alert at"), Lang.t("วัดจาก GPS อาจต่างจากหน้าปัดรถ", "From GPS, may differ from the car's dial"), stepper(limit + Lang.t(" กม./ชม.", " km/h"), 170, null,
                         d -> set("limit", Math.max(30, Math.min(GaugeView.MAX, limit + d * 5)))), -2, 64);
-                break;
-            case "care":
                 row(c, Lang.t("แสดงบนหน้าหลัก", "Show on home screen"), Lang.t("โชว์รายการที่ใกล้ครบกำหนดที่สุด", "Shows the item due soonest"), toggle("careHome"), 104, 60);
                 row(c, Lang.t("เตือนล่วงหน้า", "Remind me early"), Lang.t("สำหรับรายการที่นับตามวันที่", "For items due on a date"), segments("warnDays", "30", false, "7", Lang.t("7 วัน", "7 days"), "15", Lang.t("15 วัน", "15 days"), "30", Lang.t("30 วัน", "30 days")), -2, 66);
                 row(c, Lang.t("รายการดูแลรถ", "Car care items"), Lang.t("ทั้งหมด ", "Total: ") + care.items.size() + Lang.t(" รายการ", ""), pill(Lang.t("จัดการ", "Manage"), look.soft, look.ink, v -> go(CARE)), -2, 64);
                 break;
             case "map":
-                row(c, Lang.t("แอปแผนที่", "Map app"), Lang.t("ใช้กับการ์ดแผนที่บนหน้าหลัก", "Used by the map card on the home screen"), segments("nav", "google", false, "google", "Google Maps", "waze", "Waze"), -2, 66);
+                row(c, Lang.t("แอปแผนที่", "Map app"), mapName(), pill(Lang.t("เลือกแอป", "Choose app"), look.soft, look.ink, v -> { slot = MAP_SLOT; section = "apps"; build(); }), -2, 64);
                 row(c, Lang.t("แสดงแผนที่ในการ์ด", "Show map in the card"), windowsAllowed() ? Lang.t("ถ้าปิด แผนที่จะเปิดเต็มจอหลังรีสตาร์ทจอรถ", "If off, the map opens full screen after a restart") : Lang.t("เครื่องนี้ยังไม่ได้เปิดโหมดหน้าต่าง", "Window mode is off on this unit"), toggle("embed"), 104, 60);
                 row(c, Lang.t("แสดงอากาศ", "Show weather"), Lang.t("ส่งตำแหน่งโดยประมาณไปที่ Open-Meteo", "Sends your approximate location to Open-Meteo"), toggle("wx"), 104, 60);
                 break;
@@ -841,6 +954,7 @@ public class MainActivity extends Activity {
                 row(c, Lang.t("ควบคุมเพลง", "Music control"), listening ? Lang.t("เปิดสิทธิ์แล้ว", "Allowed") : Lang.t("ให้เห็นชื่อเพลงและกดเปลี่ยนเพลงได้", "Shows the song and lets you change it"), pill(listening ? Lang.t("ดูสิทธิ์", "View") : Lang.t("เปิดสิทธิ์", "Allow"), look.soft, look.ink,
                         v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), -2, 64);
                 row(c, Lang.t("ตั้งค่าของจอรถ", "Car unit settings"), Lang.t("เสียง หน้าจอ Wi-Fi และบลูทูธ", "Sound, display, Wi-Fi and Bluetooth"), pill(Lang.t("เปิด", "Open"), look.soft, look.ink, v -> openCarSettings()), -2, 64);
+                row(c, Lang.t("ที่มาของรถและภาพ", "Cars and pictures by"), Lang.t("ผู้สร้างโมเดลรถและสัญญาอนุญาต", "The makers of the car models, and licences"), pill(Lang.t("ดู", "View"), look.soft, look.ink, v -> credits()), -2, 64);
                 row(c, Lang.t("หน้าหลักเดิม", "Original home screen"), Lang.t("สลับกลับไปใช้ launcher ที่มากับเครื่อง", "Switch back to the launcher that came with the unit"), pill(Lang.t("เปลี่ยน", "Change"), look.soft, look.ink,
                         v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))), -2, 64);
         }
@@ -863,14 +977,14 @@ public class MainActivity extends Activity {
     }
 
     private void backgrounds(LinearLayout c) {
-        c.addView(text(Lang.t("แตะเพื่อเลือก สีจะเปลี่ยนตามโหมดสว่างและมืด", "Tap to choose. Colours follow light and dark mode"), 21, look.ink, false));
-        String now = prefs.getString("bg", "gauge");
-        for (int r = 0; r < 2; r++) {
-            gap(c, 14);
+        c.addView(text(Lang.t("หกแบบแรกขยับได้ ใช้กับธีมไหนก็ได้", "The first six move. Use any of them with any theme"), 21, look.ink, false));
+        String now = background();
+        for (int r = 0; r < 3; r++) {
+            gap(c, 10);
             LinearLayout line = box(false);
-            for (int i = 0; i < 3; i++) {
-                String[] s = scenes[r * 3 + i];
-                boolean on = s[0].equals(now), mine = s[0].equals("photo");
+            for (int i = 0; i < 4; i++) {
+                String[] s = scenes[r * 4 + i];
+                boolean on = s[0].equals(now), mine = s[0].equals("photo"), moves = LiveView.SCENES.contains(s[0]);
                 LinearLayout item = box(true);
                 FrameLayout frame = new FrameLayout(this);
                 GradientDrawable ring = round(look.soft, 22);
@@ -881,7 +995,8 @@ public class MainActivity extends Activity {
                 pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 pic.setBackground(round(look.soft, 18));
                 pic.setClipToOutline(true);
-                if (!mine) pic.setImageResource(getResources().getIdentifier("scene_" + s[0] + (look.dark ? "_dark" : "_light"), "drawable", getPackageName()));
+                if (moves) pic.setImageBitmap(thumb(s[0]));
+                else if (!mine) pic.setImageResource(getResources().getIdentifier("scene_" + s[0] + (look.dark ? "_dark" : "_light"), "drawable", getPackageName()));
                 else if (photo != null) pic.setImageBitmap(photo);
                 else {
                     pic.setImageDrawable(tinted(R.drawable.ic_image, look.ink));
@@ -895,6 +1010,7 @@ public class MainActivity extends Activity {
                 item.setSelected(on);
                 item.setContentDescription(Lang.t("พื้นหลัง ", "Background: ") + s[1]);
                 item.setOnClickListener(v -> {
+                    if (moves && liveFails) retryLive();
                     if (!mine) set("bg", s[0]);
                     else if (photo != null && !on) set("bg", "photo");
                     else pickPhoto();
@@ -906,35 +1022,284 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void dockEditor(LinearLayout c) {
+    /** One page chooses every app: the slots of the app bar, the map card and the music card. */
+    private void appEditor(LinearLayout c) {
         c.addView(text(Lang.t("แตะช่องที่จะเปลี่ยน แล้วแตะแอปที่ต้องการ", "Tap a slot, then tap the app you want"), 21, look.ink, false));
         gap(c, 12);
         LinearLayout line = box(false);
         String[] ids = dockIds();
-        for (int i = 0; i < SLOTS; i++) {
+        for (int i = 0; i <= MUSIC_SLOT; i++) {
             final int n = i;
             boolean on = i == slot;
-            View v = slotView(ids[i], 42, 19, on ? look.onAccent : look.ink);
+            int color = on ? look.onAccent : look.ink;
+            App a = i == MAP_SLOT ? mapApp() : i == MUSIC_SLOT ? find(musicId()) : null;
+            View v = i < SLOTS ? slotView(ids[i], 42, 17, color)
+                    : cell(a != null ? a.icon : getDrawable(i == MAP_SLOT ? R.drawable.ic_map : R.drawable.ic_music), a == null, i == MAP_SLOT ? Lang.t("แผนที่", "Map") : Lang.t("เพลง", "Music"), 42, 17, color);
             press(v, on ? look.accent : look.soft, 24, x -> { slot = n; build(); });
             v.setSelected(on);
-            if (i > 0) gap(line, 12);
+            if (i > 0) gap(line, i == SLOTS ? 26 : 8);
             line.addView(v, size(0, -1, 1));
         }
-        c.addView(line, size(-1, 118, 0));
-        gap(c, 16);
-        c.addView(text(Lang.t("แอปในเครื่อง", "Installed apps"), 21, look.ink, false));
-        c.addView(appGrid(6, apps, null, this::assign, null, OWN_SETTINGS, CAR_SETTINGS), size(-1, 0, 1));
+        c.addView(line, size(-1, 112, 0));
+        gap(c, 14);
+        String about = slot == MAP_SLOT ? Lang.t("แอปในการ์ดแผนที่บนหน้าหลัก", "The app in the map card on the home screen")
+                : slot == MUSIC_SLOT ? Lang.t("แอปของการ์ดเพลง อัตโนมัติคือแอปที่กำลังเล่น", "The music card. Auto means whichever app is playing")
+                : Lang.t("ช่องที่ ", "Slot ") + (slot + 1) + Lang.t(" บนแถบแอป", " of the app bar");
+        c.addView(text(about, 21, look.ink, true));
+        View grid;
+        if (slot == MAP_SLOT) {
+            App a = mapApp();
+            grid = appGrid(6, first(R.drawable.ic_map), null, id -> set("nav", id.substring(0, id.indexOf('/'))), a == null ? null : a.component.flattenToString());
+        } else if (slot == MUSIC_SLOT) grid = appGrid(6, first(R.drawable.ic_music), null, id -> set("music", id), musicId(), AUTO);
+        else grid = appGrid(6, apps, null, this::assign, ids[slot], OWN_SETTINGS, CAR_SETTINGS);
+        c.addView(grid, size(-1, 0, 1));
     }
 
-    private void musicPicker(LinearLayout c) {
-        c.addView(text(Lang.t("แอปเพลงของการ์ดบนหน้าหลัก", "Music app for the home card"), 23, look.ink, false));
-        c.addView(text(Lang.t("อัตโนมัติ: ใช้แอปที่กำลังเล่นอยู่ ถ้าเลือกแอป การ์ดจะคุมแอปนั้นแอปเดียว", "Auto: whichever app is playing. If you pick one, the card controls only that app"), 18, look.dim, false));
-        gap(c, 12);
-        List<App> list = new ArrayList<>(); // Music apps first.
-        for (App a : apps) if (a.line == R.drawable.ic_music) list.add(a);
-        for (App a : apps) if (a.line != R.drawable.ic_music) list.add(a);
-        View grid = appGrid(6, list, null, id -> set("music", id), musicId(), AUTO);
-        c.addView(grid, size(-1, 0, 1));
+    /** All apps, the likely ones first. */
+    private List<App> first(int line) {
+        List<App> list = new ArrayList<>();
+        for (App a : apps) if (a.line == line) list.add(a);
+        for (App a : apps) if (a.line != line) list.add(a);
+        return list;
+    }
+
+    /** Held down in the list of all apps: where should it go? */
+    private void useApp(App a) {
+        String id = a.component.flattenToString();
+        String[] ids = dockIds(), choices = new String[SLOTS + 3];
+        for (int i = 0; i < SLOTS; i++) {
+            App old = find(ids[i]);
+            String now = old != null ? old.label : OWN_SETTINGS.equals(ids[i]) ? Lang.t("ตั้งค่า", "Settings") : CAR_SETTINGS.equals(ids[i]) ? Lang.t("ตั้งค่ารถ", "Car settings") : Lang.t("ว่าง", "empty");
+            choices[i] = Lang.t("แถบแอป ช่อง ", "App bar, slot ") + (i + 1) + Lang.t("  (ตอนนี้: ", "  (now: ") + now + ")";
+        }
+        choices[MAP_SLOT] = Lang.t("ใช้ในการ์ดแผนที่", "Use in the map card");
+        choices[MUSIC_SLOT] = Lang.t("ใช้กับการ์ดเพลง", "Use for the music card");
+        choices[SLOTS + 2] = Lang.t("ข้อมูลแอป หรือถอนการติดตั้ง", "App info, or uninstall");
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(a.label).setItems(choices, (d, n) -> {
+            if (n < SLOTS) { slot = n; assign(id); }
+            else if (n == MAP_SLOT) set("nav", a.component.getPackageName());
+            else if (n == MUSIC_SLOT) set("music", id);
+            else { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", a.component.getPackageName(), null))); return; }
+            say(Lang.t("บันทึกแล้ว", "Saved"));
+        }).show();
+    }
+
+    private int dialogTheme() { return look.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert; }
+
+    // ---- Themes and the moving background ----
+
+    private String background() {
+        String bg = prefs.getString("bg", "gauge");
+        return !liveFails || !LiveView.SCENES.contains(bg) ? bg : bg.equals("rings") ? "gauge" : "plain";
+    }
+
+    /** Text lies straight on these pictures, so it must suit them and not the colour mode. */
+    private boolean darkPicture(String bg) {
+        if (moving(bg)) feed();
+        return bg.equals("road") || bg.equals("sky") && (scene.hour < 7 || scene.hour >= 17.2f || scene.code > 48);
+    }
+
+    private static boolean moving(String bg) { return LiveView.SCENES.contains(bg); }
+
+    private void retryLive() {
+        prefs.edit().remove("liveTries").apply();
+        liveFails = !LiveView.supported(this);
+        if (liveFails) say(Lang.t("เครื่องนี้แสดงพื้นหลังแบบขยับไม่ได้", "This unit cannot show moving backgrounds"));
+    }
+
+    /** Keeps one moving background through every rebuild of the screen, so it never blinks. */
+    private void useLive(boolean on, String bg, boolean home) {
+        if (!on) {
+            if (live == null) return;
+            live.show(false);
+            stage.removeView(live);
+            live = null;
+            return;
+        }
+        scene.scene = bg;
+        scene.dark = look.dark;
+        scene.motion = prefs.getString("motion", "full");
+        scene.car = prefs.getString("car", "civic");
+        scene.colour = prefs.getString("carColour", "grey");
+        scene.night = prefs.getString("nightSky", "city");
+        feed();
+        if (live == null) {
+            prefs.edit().putInt("liveTries", prefs.getInt("liveTries", 0) + 1).commit(); // Must be on disk before anything can go wrong.
+            live = new LiveView(this, scene, pictures, b -> {
+                shot = b;
+                shotScene = scene.scene;
+                prefs.edit().remove("liveTries").apply(); // A picture came out, so it works here.
+                if (backdrop != null) backdrop.setShot(b);
+            }, () -> { liveFails = true; build(); });
+            stage.addView(live, 0, new FrameLayout.LayoutParams(-1, -1));
+        }
+        live.changed();
+        live.show(home && started);
+    }
+
+    /** Tells the moving background what the car, the clock and the weather are doing. */
+    private void feed() {
+        String air = prefs.getString("roadAir", AUTO), time = prefs.getString("roadTime", AUTO);
+        boolean known = System.currentTimeMillis() - prefs.getLong("wxTime", 0) < Weather.KEEP_MS;
+        int code = known ? prefs.getInt("wxCode", 1) : 1;
+        if (!air.equals(AUTO)) code = air.equals("dry") ? 0 : air.equals("wet") ? 53 : air.equals("rain") ? 63 : air.equals("storm") ? 95 : 45;
+        scene.code = code;
+        scene.air = Road.airFor(code);
+        java.time.LocalTime t = java.time.LocalTime.now();
+        scene.hour = time.equals(AUTO) ? t.toSecondOfDay() / 3600f : Float.parseFloat(time);
+        scene.share = prefs.getBoolean("glow", true) ? Math.min(1, Math.max(0, drive.speed) / (float) GaugeView.MAX) : 0;
+        long left = demoUntil - SystemClock.uptimeMillis();
+        if (left > 0 && drive.speed <= 5) {
+            float s = (DRIVE_MS - left) / 1000f;
+            scene.speed = s < 38 ? Math.min(90, s * 9) : 0;
+            scene.steer = s < 6 || s > 36 ? 0 : (float) Math.sin((s - 6) * .42f) * 110;
+            handler.removeCallbacks(demo);
+            handler.postDelayed(demo, 60);
+            return;
+        }
+        demoUntil = 0;
+        scene.speed = drive.speed;
+        scene.steer = steer();
+    }
+
+    private final Runnable demo = this::feed;
+
+    /** The real wheel when the car sends it, else the bend that GPS sees. */
+    private float steer() {
+        float wheel = car.wheel, bend = Math.max(-.95f, Math.min(.95f, drive.bend / .012f));
+        float seen = (float) (35 * Math.log((1 + bend) / (1 - bend))); // Undoes the tanh in Road.step().
+        if (Float.isNaN(wheel)) return seen;
+        // Cars differ in which way counts up, so compare with GPS in real corners and remember the answer.
+        if (drive.speed > 12 && Math.abs(drive.bend) > .006f && Math.abs(wheel) > 25) wheelVotes += drive.bend * wheel > 0 ? 1 : -1;
+        if (Math.abs(wheelVotes) >= 8) {
+            int sign = wheelVotes > 0 ? 1 : -1;
+            if (sign != prefs.getInt("wheelSign", 1)) prefs.edit().putInt("wheelSign", sign).apply();
+            wheelVotes = 0;
+        }
+        return Math.abs(wheel) < 8 ? 0 : wheel * prefs.getInt("wheelSign", 1);
+    }
+
+    /** A small picture from the app itself: backgrounds, cars and the album cover. */
+    private Bitmap thumb(String name) {
+        return thumbs.computeIfAbsent(name, n -> {
+            try (java.io.InputStream in = getAssets().open("thumb/" + n + ".webp")) { return BitmapFactory.decodeStream(in); } catch (java.io.IOException e) { return null; }
+        });
+    }
+
+    private View motion() {
+        return segments("motion", "full", false, "full", Lang.t("เต็มที่", "Full"), "gentle", Lang.t("เบาๆ", "Gentle"), "off", Lang.t("ปิด", "Off"));
+    }
+
+    private void themes(LinearLayout c) {
+        c.addView(text(Lang.t("แตะเพื่อใช้ เปลี่ยนทั้งการวางและพื้นหลัง", "Tap to use. Changes the layout and the background"), 21, look.ink, false));
+        String now = Theme.of(prefs.getString("theme", "now")).id;
+        for (int r = 0; r < 2; r++) {
+            gap(c, 10);
+            LinearLayout line = box(false);
+            for (int i = 0; i < 4; i++) {
+                if (i > 0) gap(line, 16);
+                if (r * 4 + i >= Theme.ALL.length) { line.addView(new Space(this), size(0, -1, 1)); continue; }
+                Theme t = Theme.ALL[r * 4 + i];
+                boolean on = t.id.equals(now);
+                LinearLayout item = box(true);
+                FrameLayout frame = new FrameLayout(this);
+                GradientDrawable ring = round(look.soft, 22);
+                if (on) ring.setStroke(px(4), look.accent);
+                frame.setBackground(ring);
+                frame.setPadding(px(6), px(6), px(6), px(6));
+                Theme.Thumb pic = new Theme.Thumb(this, t, thumb(t.background), look);
+                pic.setBackground(round(look.soft, 18));
+                pic.setClipToOutline(true);
+                frame.addView(pic, new FrameLayout.LayoutParams(-1, -1));
+                item.addView(frame, size(-1, 0, 1));
+                TextView name = text(t.name, 20, look.ink, on);
+                name.setGravity(Gravity.CENTER);
+                item.addView(name, size(-1, -2, 0));
+                item.setSelected(on);
+                item.setContentDescription(Lang.t("ธีม ", "Theme: ") + t.name);
+                item.setOnClickListener(v -> {
+                    if (liveFails) retryLive();
+                    prefs.edit().putString("theme", t.id).putString("bg", t.background).apply();
+                    enter = true;
+                    go(HOME);
+                });
+                line.addView(item, size(0, -1, 1));
+            }
+            c.addView(line, size(-1, 0, 1));
+        }
+        row(c, Lang.t("พื้นหลังเคลื่อนไหว", "Moving background"), Lang.t("เบาๆ จะขยับช้าลงและไม่มีฟ้าแลบ", "Gentle is slower and has no lightning"), motion(), -2, 66);
+    }
+
+    private void roadSettings(LinearLayout c) {
+        LinearLayout list = box(true);
+        c.addView(scroll(list), size(-1, 0, 1));
+        String[] names = {"Civic", "SUV", Lang.t("กระบะ", "Pickup"), Lang.t("รถไฟฟ้า", "Electric"), Lang.t("สปอร์ต", "Sports")};
+        String[] colours = {"grey", "white", "black", "red", "blue"}, said = {Lang.t("เทา", "Grey"), Lang.t("ขาว", "White"), Lang.t("ดำ", "Black"), Lang.t("แดง", "Red"), Lang.t("น้ำเงิน", "Blue")};
+        int[] paint = {0xFF7D848B, 0xFFEEF0F1, 0xFF15181B, 0xFFA3141C, 0xFF1D4F9E};
+        String car = prefs.getString("car", "civic"), colour = prefs.getString("carColour", "grey");
+        LinearLayout line = box(false);
+        for (int i = 0; i < names.length; i++) {
+            String id = LiveView.CARS.get(i);
+            boolean on = id.equals(car);
+            LinearLayout chip = box(true);
+            chip.setGravity(Gravity.CENTER);
+            ImageView pic = new ImageView(this);
+            pic.setImageBitmap(thumb("car-" + id));
+            chip.addView(pic, size(-1, 0, 1));
+            TextView t = text(names[i], 19, on ? look.onAccent : look.ink, on);
+            t.setGravity(Gravity.CENTER);
+            chip.addView(t, size(-1, -2, 0));
+            chip.setPadding(px(8), px(8), px(8), px(10));
+            press(chip, on ? look.accent : look.soft, 24, v -> set("car", id));
+            chip.setSelected(on);
+            chip.setContentDescription(names[i]);
+            if (i > 0) gap(line, 12);
+            line.addView(chip, size(0, -1, 1));
+        }
+        list.addView(line, size(-1, 140, 0));
+        gap(list, 12);
+        LinearLayout paints = box(false);
+        paints.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < colours.length; i++) {
+            String id = colours[i];
+            boolean on = id.equals(colour);
+            View dot = new View(this);
+            GradientDrawable o = new GradientDrawable();
+            o.setShape(GradientDrawable.OVAL);
+            o.setColor(paint[i]);
+            o.setStroke(px(on ? 5 : 2), on ? look.accent : look.line);
+            dot.setBackground(o);
+            dot.setSelected(on);
+            dot.setContentDescription(Lang.t("สี", "Colour: ") + said[i]);
+            dot.setOnClickListener(v -> set("carColour", id));
+            paints.addView(dot, size(60, 60, 0));
+            gap(paints, 16);
+        }
+        paints.addView(new Space(this), size(0, 1, 1));
+        boolean road = background().equals("road");
+        paints.addView(pill(road ? Lang.t("ลองขับ 45 วินาที", "Test drive, 45 seconds") : Lang.t("ใช้พื้นหลังถนน", "Use the road background"), look.accent, look.onAccent, v -> {
+            if (!road) { if (liveFails) retryLive(); set("bg", "road"); return; }
+            if (drive.speed > 5) { say(Lang.t("รถวิ่งอยู่ ถนนขยับตามรถจริงแล้ว", "You are driving, so the road already moves with the car")); return; }
+            demoUntil = SystemClock.uptimeMillis() + DRIVE_MS;
+            go(HOME);
+            feed();
+        }), size(-2, 64, 0));
+        list.addView(paints, size(-1, 72, 0));
+        row(list, Lang.t("อากาศบนถนน", "Weather on the road"), Lang.t("ตามจริง: ใช้อากาศตรงที่รถอยู่", "Real: the weather where the car is"), segments("roadAir", AUTO, false, AUTO, Lang.t("ตามจริง", "Real"), "dry", Lang.t("แห้ง", "Dry"), "wet", Lang.t("เปียก", "Wet"), "rain", Lang.t("ฝน", "Rain"), "storm", Lang.t("พายุ", "Storm"), "fog", Lang.t("หมอก", "Fog")), -2, 66);
+        row(list, Lang.t("เวลาบนถนน", "Time on the road"), Lang.t("ตามจริง: แสงเปลี่ยนตามนาฬิกา", "Real: the light follows the clock"), segments("roadTime", AUTO, false, AUTO, Lang.t("ตามจริง", "Real"), "6.4", Lang.t("เช้า", "Dawn"), "12", Lang.t("เที่ยง", "Noon"), "17.6", Lang.t("เย็น", "Evening"), "21", Lang.t("กลางคืน", "Night")), -2, 66);
+        row(list, Lang.t("ฟ้ากลางคืน", "Night sky"), Lang.t("ฉากหลังตอนกลางคืนที่ฝนไม่ตก", "What you see on a clear night"), segments("nightSky", "city", false, "city", Lang.t("เมือง", "City"), "stars", Lang.t("ดาว", "Stars"), "moon", Lang.t("พระจันทร์", "Moon")), -2, 66);
+        row(list, Lang.t("พื้นหลังเคลื่อนไหว", "Moving background"), Lang.t("รถจอด ถนนจะหยุดเองเสมอ", "The road always stops when the car stops"), motion(), -2, 66);
+    }
+
+    private void credits() {
+        String text;
+        try (java.io.InputStream in = getAssets().open("credits.txt")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            text = out.toString("UTF-8");
+        } catch (java.io.IOException e) { return; }
+        new AlertDialog.Builder(this, dialogTheme()).setTitle(Lang.t("ที่มาของรถและภาพ", "Cars and pictures")).setMessage(text).setPositiveButton(Lang.t("ปิด", "Close"), null).show();
     }
 
     private void assign(String id) {
@@ -1093,7 +1458,7 @@ public class MainActivity extends Activity {
         e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(7)});
         if (now > 0) e.setText(String.valueOf(now));
         e.setSelectAllOnFocus(true);
-        new AlertDialog.Builder(this, look.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert)
+        new AlertDialog.Builder(this, dialogTheme())
                 .setTitle(title).setView(e).setNegativeButton(Lang.t("ยกเลิก", "Cancel"), null)
                 .setPositiveButton(Lang.t("บันทึก", "Save"), (d, w) -> { if (e.length() > 0) done.accept(Integer.parseInt(e.getText().toString())); })
                 .setOnDismissListener(d -> { asking = false; if (page == HOME) dockMapSoon(); }).show();
@@ -1168,7 +1533,7 @@ public class MainActivity extends Activity {
         if (OWN_SETTINGS.equals(id)) go(SETTINGS);
         else if (CAR_SETTINGS.equals(id)) openCarSettings();
         else if (a != null) launch(a.component);
-        else { slot = n; section = "dock"; go(SETTINGS); }
+        else { slot = n; section = "apps"; go(SETTINGS); }
     }
 
     private void launch(ComponentName c) {
@@ -1187,11 +1552,25 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String mapPackage() { return prefs.getString("nav", "google").equals("waze") ? "com.waze" : "com.google.android.apps.maps"; }
+    /** Any app can lie in the map card. The first versions saved only "google" or "waze". */
+    private String mapPackage() {
+        String s = prefs.getString("nav", "google");
+        return s.equals("google") ? "com.google.android.apps.maps" : s.equals("waze") ? "com.waze" : s;
+    }
+
+    private App mapApp() {
+        for (App a : apps) if (a.component.getPackageName().equals(mapPackage())) return a;
+        return null;
+    }
+
+    private String mapName() {
+        App a = mapApp();
+        return a != null ? a.label : mapPackage().equals("com.waze") ? "Waze" : mapPackage().startsWith("com.google") ? "Google Maps" : Lang.t("แผนที่", "Map");
+    }
 
     private void openMaps() {
         Intent i = getPackageManager().getLaunchIntentForPackage(mapPackage());
-        if (i == null) { say(mapPackage().equals("com.waze") ? Lang.t("ยังไม่ได้ติดตั้ง Waze", "Waze is not installed") : Lang.t("ไม่เจอ Google Maps ในเครื่อง", "Google Maps was not found")); return; }
+        if (i == null) { say(Lang.t("ไม่เจอในเครื่อง: ", "Not found: ") + mapName()); return; }
         mapFails = false; // Try again: maps may have been closed since.
         if (!canDock()) { open(i); return; }
         go(HOME);
@@ -1239,18 +1618,21 @@ public class MainActivity extends Activity {
         handler.postDelayed(dockMap, Math.max(120, resizedAt + settle - SystemClock.uptimeMillis()));
     }
 
+    /** In some themes the shortcuts open where the map lies. */
+    private boolean panelOverMap() {
+        return mapWell != null && onScreen(mapWell).right > root.getWidth() - px(540);
+    }
+
     private void dockMapNow() {
-        if (!started || asking || page != HOME || mapWell == null || mapWell.getWidth() == 0 || !canDock()) return;
+        if (!started || asking || quick && panelOverMap() || page != HOME || mapWell == null || mapWell.getWidth() == 0 || !canDock()) return;
         Rect at = onScreen(mapWell);
         if (mapShown && at.equals(mapAt)) return;
         Intent i = getPackageManager().getLaunchIntentForPackage(mapPackage());
         if (i == null) return;
-        if (OLD_WINDOWS) {
-            // One step at a time: Android does not run a probe that already has another app above it.
-            probe(before -> {
-                if (startMap(i, at)) probe(after -> foundTask(before, after, at));
-            });
-        } else if (!startMap(i, at)) return;
+        // One step at a time: Android does not run a probe that already has another app above it.
+        probe(before -> {
+            if (startMap(i, at)) probe(after -> foundTask(before, after, at));
+        });
         mapAt.set(at);
         mapShown = true;
         mapDockedAt = SystemClock.uptimeMillis();
@@ -1265,7 +1647,7 @@ public class MainActivity extends Activity {
     private void foundTask(int before, int after, Rect at) {
         if (after - before == 2) prefs.edit().putInt("task:" + mapPackage(), before + 1).apply();
         else if (after - before == 1 && mapTask() > 0) {
-            // It was open already, perhaps in full. The first call makes it a window, the second sets its size.
+            // It was open already, perhaps in full or in the place of another theme. The first call makes it a window, the second sets its size.
             shrinkMap(at);
             handler.postDelayed(() -> shrinkMap(at), 250);
         }
@@ -1339,7 +1721,10 @@ public class MainActivity extends Activity {
         if (clock == null) return;
         Date now = new Date();
         clock.setText(new SimpleDateFormat("HH:mm", Locale.US).format(now));
-        date.setText(new SimpleDateFormat("EEEE", Lang.locale()).format(now) + "\n" + new SimpleDateFormat("d MMMM", Lang.locale()).format(now));
+        String day = new SimpleDateFormat("EEEE", Lang.locale()).format(now), number = new SimpleDateFormat(monthShort ? "d MMM" : "d MMMM", Lang.locale()).format(now);
+        boolean known = dateWeather && System.currentTimeMillis() - prefs.getLong("wxTime", 0) < Weather.KEEP_MS;
+        String air = known ? prefs.getInt("wxTemp", 0) + "° " + Weather.text(prefs.getInt("wxCode", 3)) : "";
+        date.setText(dateLine && dateShort ? day + " " + number + (known ? ", " + prefs.getInt("wxTemp", 0) + "°" : "") : dateLine ? day + Lang.t("ที่ ", ", ") + number + (known ? "\n" + air : "") : day + "\n" + number + (known ? "\n" + air : ""));
     }
 
     private void showCar() {
@@ -1367,6 +1752,7 @@ public class MainActivity extends Activity {
 
     private void showSpeed() {
         odoMoved();
+        feed();
         if (gauge == null) return;
         int v = drive.speed;
         gauge.setSpeed(v, prefs.getBoolean("alert", true) && v > prefs.getInt("limit", 90));
@@ -1399,7 +1785,7 @@ public class MainActivity extends Activity {
         android.location.Location at = drive.where();
         worker.execute(() -> {
             try { Weather.fetch(prefs, at); } catch (Exception e) { android.util.Log.w("CarOps", "weather", e); }
-            runOnUiThread(() -> { fetching = false; showWeather(); });
+            runOnUiThread(() -> { fetching = false; showWeather(); if (look != null) { showTime(); feed(); } });
         });
     }
 
@@ -1493,8 +1879,9 @@ public class MainActivity extends Activity {
         artist.setText(!listening ? Lang.t("แตะเพื่อให้สิทธิ์", "Tap to allow") : TextUtils.isEmpty(by) ? Lang.t("แตะเพื่อเปิดแอปเพลง", "Tap to open music") : by);
         Bitmap b = m == null ? null : m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (b == null && m != null) b = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
-        if (b != null) art.setImageBitmap(b); else art.setImageResource(R.drawable.scene_wave_dark);
-        play.setImageDrawable(tinted(playing(media) ? R.drawable.ic_pause : R.drawable.ic_play, 0xFF07243C));
+        if (art != null) { if (b != null) art.setImageBitmap(b); else if (thumb("album") != null) art.setImageBitmap(thumb("album")); else art.setImageResource(R.drawable.scene_wave_dark); }
+        scene.playing = playing(media);
+        play.setImageDrawable(tinted(playing(media) ? R.drawable.ic_pause : R.drawable.ic_play, playInk));
         showProgress();
     }
 

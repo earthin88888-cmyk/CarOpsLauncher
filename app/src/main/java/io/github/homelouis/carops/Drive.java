@@ -24,13 +24,16 @@ final class Drive implements LocationListener {
     private double pending; // Metres driven since the odometer was last saved.
     int speed = -1;
     float bearing = Float.NaN;
+    /** How sharply the road turns, in 1/m, right above zero. */
+    float bend;
+    private float before = Float.NaN;
 
     Drive(Context context, SharedPreferences prefs, CarData car, Runnable changed) {
         this.context = context;
         this.prefs = prefs;
         this.car = car;
         this.changed = changed;
-        expire = () -> { speed = -1; bearing = Float.NaN; changed.run(); };
+        expire = () -> { speed = -1; bend = 0; bearing = before = Float.NaN; changed.run(); };
     }
 
     boolean allowed() {
@@ -58,6 +61,10 @@ final class Drive implements LocationListener {
         float ms = now.hasSpeed() ? now.getSpeed() : 0;
         speed = Math.round(ms * 3.6f);
         bearing = now.hasBearing() && ms > 1.5f ? now.getBearing() : Float.NaN;
+        float metres = last == null ? 0 : ms * (now.getElapsedRealtimeNanos() - last.getElapsedRealtimeNanos()) / 1e9f;
+        float turned = Float.isNaN(bearing) || Float.isNaN(before) || ms < 3 || metres <= 0 || metres > 100 ? 0 : ((bearing - before + 540) % 360 - 180) * (float) Math.PI / 180 / metres;
+        bend += (turned - bend) * .5f;
+        before = bearing;
         if (last != null && ms > 1 && now.getAccuracy() < 30) {
             double sec = (now.getElapsedRealtimeNanos() - last.getElapsedRealtimeNanos()) / 1e9;
             float d = last.distanceTo(now);

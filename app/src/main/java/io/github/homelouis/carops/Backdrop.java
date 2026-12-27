@@ -29,6 +29,8 @@ final class Backdrop extends View {
     private final Look look;
     private final String scene;
     private final Bitmap photo;
+    private final boolean live, through; // The moving background shows through where no card lies.
+    private Bitmap shot;
     private final Drawable full, small;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final List<View> glass = new ArrayList<>();
@@ -37,11 +39,14 @@ final class Backdrop extends View {
     private BitmapShader shader;
     private float cx, cy, sweep;
 
-    Backdrop(Context c, Look look, String scene, Bitmap photo) {
+    Backdrop(Context c, Look look, String scene, Bitmap photo, boolean through, Bitmap shot) {
         super(c);
         this.look = look;
         this.scene = scene.equals("photo") && photo == null ? "plain" : scene;
         this.photo = photo;
+        this.through = through;
+        this.shot = shot;
+        live = LiveView.SCENES.contains(scene);
         full = sceneDrawable();
         small = sceneDrawable();
         cx = look.px(588);
@@ -49,7 +54,7 @@ final class Backdrop extends View {
     }
 
     private Drawable sceneDrawable() {
-        if (scene.equals("gauge") || scene.equals("photo")) return null;
+        if (live || scene.equals("gauge") || scene.equals("photo")) return null;
         int id = getResources().getIdentifier("scene_" + scene + (look.dark ? "_dark" : "_light"), "drawable", getContext().getPackageName());
         return id == 0 ? null : getContext().getDrawable(id).mutate();
     }
@@ -71,7 +76,13 @@ final class Backdrop extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { refresh(); }
 
-    @Override protected void onDraw(Canvas c) { paintScene(c, full); }
+    @Override protected void onDraw(Canvas c) { if (!through) paintScene(c, full); }
+
+    /** A new still copy of the moving background, for the glass. */
+    void setShot(Bitmap b) {
+        shot = b;
+        if (live) refresh();
+    }
 
     void refresh() {
         int w = getWidth(), h = getHeight();
@@ -91,7 +102,10 @@ final class Backdrop extends View {
 
     private void paintScene(Canvas c, Drawable d) {
         int w = getWidth(), h = getHeight();
-        if (scene.equals("photo")) {
+        if (live) {
+            oval.set(0, 0, w, h);
+            if (shot != null) c.drawBitmap(shot, null, oval, paint); else c.drawColor(look.dark ? 0xFF10151C : 0xFFDDE5EB);
+        } else if (scene.equals("photo")) {
             float s = Math.max(w / (float) photo.getWidth(), h / (float) photo.getHeight());
             float pw = photo.getWidth() * s, ph = photo.getHeight() * s;
             oval.set((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2);

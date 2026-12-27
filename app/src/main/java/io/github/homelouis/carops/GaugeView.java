@@ -8,6 +8,8 @@ import android.graphics.RectF;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
 
+import java.util.Locale;
+
 /** Speedometer, 0 to 180 km/h over 270 degrees. */
 final class GaugeView extends View {
     static final int MAX = 180;
@@ -17,6 +19,7 @@ final class GaugeView extends View {
     private float shown;
     private int speed = -1;
     private boolean over;
+    private String fuel, trip, tripName;
     private ValueAnimator anim;
 
     GaugeView(Context c, Look look) {
@@ -37,6 +40,14 @@ final class GaugeView extends View {
         anim.setInterpolator(new LinearInterpolator());
         anim.addUpdateListener(a -> { shown = (float) a.getAnimatedValue(); invalidate(); });
         anim.start();
+        invalidate();
+    }
+
+    /** Average use in km/l, and a distance with its name. Below zero or null hides one. */
+    void setCar(float average, String distance, String name) {
+        fuel = average < 0 ? null : String.format(Locale.US, "%.1f", average);
+        trip = distance;
+        tripName = name;
         invalidate();
     }
 
@@ -90,5 +101,17 @@ final class GaugeView extends View {
         p.setTextSize(104);
         p.setColor(over ? look.warn : look.ink);
         c.drawText(speed < 0 ? "--" : String.valueOf(speed), 0, 34, p);
+        boolean both = fuel != null && trip != null;
+        if (fuel != null) figure(c, both ? -42 : 0, fuel, Lang.t("กม./ล.", "km/L"));
+        if (trip != null) figure(c, both ? 27 : 0, trip, tripName);
+    }
+
+    private void figure(Canvas c, float x, String value, String name) {
+        p.setTextSize(value.length() > 5 ? 18 : 21);
+        p.setColor(look.ink);
+        c.drawText(value, x, 101, p);
+        p.setTextSize(12);
+        p.setColor(look.dim);
+        c.drawText(name, x, 117, p);
     }
 }

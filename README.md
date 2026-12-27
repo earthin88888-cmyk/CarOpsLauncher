@@ -12,11 +12,11 @@ CarOps replaces the crowded launcher on an Android car head unit with one calm s
 
 Road tax, insurance, engine oil, air filter, tyres, or anything you add. Each item counts down by date or by distance.
 
-- The item due soonest is always on the home screen, under the speedometer.
+- The item due soonest is on the home screen, under the speedometer. Tap it to see the others; one that is nearly due comes back by itself. Press and hold to open the list.
 - It changes colour when it is close: 7, 15 or 30 days before a date, or within 1,000 km.
 - One tap after the service or renewal starts the next countdown.
 
-Enter your odometer once. CarOps adds the distance you drive from GPS while its home screen is showing. It does not count while another app fills the screen, so correct the number now and then.
+Enter your odometer once. CarOps adds the distance you drive from GPS while its home screen is showing. It does not count while another app fills the screen, so correct the number now and then. On cars that share their trip meter (see below) it follows the car instead and misses nothing.
 
 ## Glass you can tune
 
@@ -29,6 +29,8 @@ Slide from clear to nearly solid. Clear looks best at night, solid is easier to 
 ![The speedometer rising to 100 km/h and turning red](docs/drive.gif)
 
 Speed comes from GPS, so there is nothing to wire up. The number turns red above the limit you set, and the light behind the screen follows your speed.
+
+**Car data, on some Honda cars.** If the unit has the `com.spd.carinfo` service and a Raise CAN box for Honda, average fuel use and trip distance appear under the speed. Tap the dial to switch between trip A, trip B and the odometer. CarOps only reads this data and never sends anything to the car. The box does not send the total odometer, trip B or temperatures, so CarOps counts the first two itself. New, and not yet checked on a long drive.
 
 ## Light, dark, and your own background
 

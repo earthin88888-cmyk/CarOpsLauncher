@@ -10,7 +10,7 @@ import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
 
-/** Speed, heading and distance from GPS while the home screen is visible. */
+/** Speed, heading and distance from GPS while the home screen is visible. The car's own distance wins when it is there. */
 final class Drive implements LocationListener {
     private static final long STALE_MS = 4000;
 
@@ -19,14 +19,16 @@ final class Drive implements LocationListener {
     private final Runnable changed;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable expire;
+    private final CarData car;
     private Location last;
     private double pending; // Metres driven since the odometer was last saved.
     int speed = -1;
     float bearing = Float.NaN;
 
-    Drive(Context context, SharedPreferences prefs, Runnable changed) {
+    Drive(Context context, SharedPreferences prefs, CarData car, Runnable changed) {
         this.context = context;
         this.prefs = prefs;
+        this.car = car;
         this.changed = changed;
         expire = () -> { speed = -1; bearing = Float.NaN; changed.run(); };
     }
@@ -71,11 +73,19 @@ final class Drive implements LocationListener {
 
     /** Whole kilometres go to the odometer once the owner has set it; metres carry over. */
     private void saveDistance() {
-        double total = prefs.getFloat("metres", 0) + pending;
+        double metres = pending;
         pending = 0;
-        SharedPreferences.Editor e = prefs.edit();
+        if (metres == 0 || car.counts()) return;
+        SharedPreferences.Editor e = prefs.edit().remove("trip"); // GPS has these kilometres now, so the car must start afresh.
+        add(prefs, e, metres);
+        e.apply();
+    }
+
+    static void add(SharedPreferences prefs, SharedPreferences.Editor e, double metres) {
+        double total = prefs.getFloat("metres", 0) + metres;
         if (prefs.getInt("odo", 0) > 0) e.putInt("odo", prefs.getInt("odo", 0) + (int) (total / 1000));
-        e.putFloat("metres", (float) (total % 1000)).apply();
+        e.putFloat("metres", (float) (total % 1000));
+        e.putFloat("tripB", (float) (prefs.getFloat("tripB", 0) + metres));
     }
 
     @Override public void onProviderDisabled(String p) { expire.run(); }

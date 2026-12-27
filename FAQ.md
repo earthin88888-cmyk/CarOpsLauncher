@@ -93,6 +93,22 @@ Settings > Map and weather > Map app (ตั้งค่า > แผนที่
 
 Normal. CarOps measures with GPS, and dashboards usually show a little more than the real speed. Go by the dashboard.
 
+### Fuel use and trip do not show under the speed
+
+They come from the car, not GPS. They show only on units with the `com.spd.carinfo` service that are set up for a Honda with a Raise CAN box. On other cars nothing is missing or broken. Do not change the CAN box or car type in the unit's factory settings to get them: that can stop the air conditioning and steering wheel buttons from working.
+
+### The odometer (ODO) shows "--"
+
+The car does not send its total distance, so it must be entered once. Press and hold the speedometer, type the number from the dashboard, and tap Save (บันทึก). Or enter it at the top of the Car care page. After that CarOps adds what the car drives.
+
+### Trip B differs from the dashboard
+
+CarOps counts its own trip B. While trip B shows, press and hold the speedometer and enter the dashboard's number, or 0 to start again. Trip A comes from the car and is reset on the dashboard.
+
+### Tapping the car care strip no longer opens the list
+
+A tap shows the next item. Press and hold to open the list. If an item is nearly due, the strip goes back to it after 10 seconds.
+
 ### The weather is missing
 
 It needs internet and a location. Check that the unit is online and that Settings > Map and weather > Show weather is on.

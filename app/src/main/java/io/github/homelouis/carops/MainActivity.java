@@ -72,6 +72,7 @@ import java.util.function.IntConsumer;
 public class MainActivity extends Activity {
     private static final long SKIP_MS = 24 * 3_600_000L;
     private static final int PICK_PHOTO = 1, ASK_LOCATION = 2, SLOTS = 6;
+    private static final long PICK_MS = 10_000;
     private static final int HOME = 0, APPS = 1, SETTINGS = 2, CARE = 3;
     private static final int FREEFORM = 5; // Android's windowing mode for apps in a window.
     /** Android 11, as on the Q11, does not shrink a full-screen app that is opened again with a smaller size. */
@@ -102,6 +103,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private AudioManager audio;
     private MediaSessionManager sessions;
+    private CarData car;
     private Drive drive;
     private Care care;
 
@@ -118,6 +120,12 @@ public class MainActivity extends Activity {
     private ImageView art, play, mute, arrow, wxIcon;
     private Bar songBar, volumeBar;
     private GaugeView gauge;
+    private LinearLayout strip;
+    private Care.Item picked; // Chosen by tapping the strip; null shows the one due soonest.
+    private long pickedAt;
+    private final Runnable unpick = () -> { if (strip != null) fillStrip(); };
+    private int shownOdo;
+    private boolean asking; // A dialog is open, so the map window must stay below us.
     private ScrollView scroller;
     private String scrollKey = "";
 
@@ -183,7 +191,8 @@ public class MainActivity extends Activity {
         audio = getSystemService(AudioManager.class);
         sessions = getSystemService(MediaSessionManager.class);
         care = new Care(prefs);
-        drive = new Drive(this, prefs, this::onSpeed);
+        car = new CarData(this, prefs, this::showCar);
+        drive = new Drive(this, prefs, car, this::onSpeed);
         photo = BitmapFactory.decodeFile(photoFile().getPath());
         root = new FrameLayout(this);
         // The unit's own top bar takes part of the screen, so measure what is really ours.
@@ -211,6 +220,7 @@ public class MainActivity extends Activity {
         f.addAction("android.media.VOLUME_CHANGED_ACTION");
         f.addAction("android.media.STREAM_MUTE_CHANGED_ACTION");
         registerReceiver(ticks, f);
+        car.start();
         drive.start();
         connectMedia();
         handler.post(progress);
@@ -249,6 +259,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(dockMap);
         unregisterReceiver(ticks);
         handler.removeCallbacks(progress);
+        car.stop();
         drive.stop();
         if (listening) sessions.removeOnActiveSessionsChangedListener(sessionListener);
         listening = false;
@@ -319,6 +330,8 @@ public class MainActivity extends Activity {
         art = play = mute = arrow = wxIcon = null;
         songBar = volumeBar = null;
         gauge = null;
+        strip = null;
+        shownOdo = odo();
         mapWell = null;
         scroller = null;
 
@@ -558,6 +571,13 @@ public class MainActivity extends Activity {
         card.setPadding(px(20), px(16), px(20), px(16));
         backdrop.applyGlass(card, 30, 0);
         gauge = new GaugeView(this, look);
+        gauge.setOnClickListener(v -> {
+            if (car.trip < 0) return;
+            prefs.edit().putInt("meter", (prefs.getInt("meter", 0) + 1) % 3).apply();
+            showCar();
+        });
+        gauge.setOnLongClickListener(v -> car.trip >= 0 && editMeter());
+        showCar();
         card.addView(gauge, size(-1, 0, 1));
         gauge.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> {
             int[] a = new int[2], o = new int[2];
@@ -567,17 +587,47 @@ public class MainActivity extends Activity {
         }));
         if (prefs.getBoolean("careHome", true)) {
             gap(card, 10);
-            int odo = odo(), warn = warnDays();
-            Care.Item i = care.urgent(odo, warn);
-            LinearLayout strip = box(false);
+            strip = box(false);
             strip.setGravity(Gravity.CENTER_VERTICAL);
             strip.setPadding(px(18), 0, px(18), 0);
-            press(strip, look.soft, 18, v -> go(CARE));
-            strip.addView(text(i == null ? Lang.t("ตั้งค่าดูแลรถ", "Set up car care") : i.name + (i.rest(odo) < 0 ? "" : Lang.t(" เหลืออีก", " in")), 20, look.ink, false), size(0, -2, 1));
-            strip.addView(text(i == null ? Lang.t("เริ่ม", "Start") : i.left(odo), 20, i != null && i.soon(odo, warn) ? look.warn : look.ink, true));
+            press(strip, look.soft, 18, v -> nextCare());
+            strip.setOnLongClickListener(v -> { go(CARE); return true; });
+            fillStrip();
             card.addView(strip, size(-1, 56, 0));
         }
         return card;
+    }
+
+    /** Shows the next care item. With nothing to switch between, opens the page. */
+    private void nextCare() {
+        List<Care.Item> set = new ArrayList<>();
+        for (Care.Item i : care.items) if (i.set) set.add(i);
+        if (set.size() < 2) { go(CARE); return; }
+        Care.Item now = picked != null ? picked : care.urgent(odo(), warnDays());
+        picked = set.get((set.indexOf(now) + 1) % set.size());
+        pickedAt = SystemClock.uptimeMillis();
+        fillStrip();
+        handler.removeCallbacks(unpick);
+        handler.postDelayed(unpick, PICK_MS);
+    }
+
+    /** The item the driver picked, but one that is nearly due always comes back after a while. */
+    private void fillStrip() {
+        int odo = odo(), warn = warnDays();
+        Care.Item i = care.urgent(odo, warn);
+        if (picked != null && (!picked.set || !care.items.contains(picked)
+                || i.soon(odo, warn) && SystemClock.uptimeMillis() - pickedAt >= PICK_MS)) picked = null;
+        if (picked != null) i = picked;
+        strip.removeAllViews();
+        strip.addView(text(i == null ? Lang.t("ตั้งค่าดูแลรถ", "Set up car care") : i.name + (i.rest(odo) < 0 ? "" : Lang.t(" เหลืออีก", " in")), 20, look.ink, false), size(0, -2, 1));
+        strip.addView(text(i == null ? Lang.t("เริ่ม", "Start") : i.left(odo), 20, i != null && i.soon(odo, warn) ? look.warn : look.ink, true));
+    }
+
+    /** The distance grew while a page is open. Never rebuild the care page under someone who is typing. */
+    private void odoMoved() {
+        if (look == null || odo() == shownOdo) return;
+        if (strip != null) { shownOdo = odo(); fillStrip(); }
+        else if (page == CARE && !updateShown && !(getCurrentFocus() instanceof EditText)) build();
     }
 
     private View musicCard() {
@@ -896,6 +946,11 @@ public class MainActivity extends Activity {
 
     // ---- Car care ----
 
+    private void setOdo(int km) {
+        prefs.edit().putFloat("metres", 0).apply(); // Count the next kilometre from here.
+        set("odo", km);
+    }
+
     private int odo() { return prefs.getInt("odo", 0); }
     private int warnDays() { return Integer.parseInt(prefs.getString("warnDays", "30")); }
 
@@ -903,10 +958,10 @@ public class MainActivity extends Activity {
         LinearLayout head = header(sheet, Lang.t("ดูแลรถ", "Car care"));
         LinearLayout miles = box(false);
         miles.setGravity(Gravity.CENTER_VERTICAL);
-        miles.addView(text(Lang.t("เลขไมล์", "Odometer"), 20, look.dim, false));
+        miles.addView(text(car.counts() ? Lang.t("เลขไมล์ (นับจากรถ)", "Odometer (from the car)") : Lang.t("เลขไมล์", "Odometer"), 20, look.dim, false));
         gap(miles, 14);
         miles.addView(pill(odo() == 0 ? Lang.t("แตะเพื่อกรอก", "Tap to enter") : Care.num(odo()) + Lang.t(" กม.", " km"), look.soft, look.ink,
-                v -> askNumber(Lang.t("เลขไมล์ตอนนี้ (กม.)", "Current odometer (km)"), odo(), n -> set("odo", n))), size(-2, 60, 0));
+                v -> askNumber(Lang.t("เลขไมล์ตอนนี้ (กม.)", "Current odometer (km)"), odo(), this::setOdo)), size(-2, 60, 0));
         gap(miles, 20);
         head.addView(miles, 1, size(-2, -2, 0));
 
@@ -1031,6 +1086,8 @@ public class MainActivity extends Activity {
     }
 
     private void askNumber(String title, int now, IntConsumer done) {
+        asking = true;
+        coverMap();
         EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER);
         e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(7)});
@@ -1038,7 +1095,8 @@ public class MainActivity extends Activity {
         e.setSelectAllOnFocus(true);
         new AlertDialog.Builder(this, look.dark ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert)
                 .setTitle(title).setView(e).setNegativeButton(Lang.t("ยกเลิก", "Cancel"), null)
-                .setPositiveButton(Lang.t("บันทึก", "Save"), (d, w) -> { if (e.length() > 0) done.accept(Integer.parseInt(e.getText().toString())); }).show();
+                .setPositiveButton(Lang.t("บันทึก", "Save"), (d, w) -> { if (e.length() > 0) done.accept(Integer.parseInt(e.getText().toString())); })
+                .setOnDismissListener(d -> { asking = false; if (page == HOME) dockMapSoon(); }).show();
         e.requestFocus();
     }
 
@@ -1182,7 +1240,7 @@ public class MainActivity extends Activity {
     }
 
     private void dockMapNow() {
-        if (!started || page != HOME || mapWell == null || mapWell.getWidth() == 0 || !canDock()) return;
+        if (!started || asking || page != HOME || mapWell == null || mapWell.getWidth() == 0 || !canDock()) return;
         Rect at = onScreen(mapWell);
         if (mapShown && at.equals(mapAt)) return;
         Intent i = getPackageManager().getLaunchIntentForPackage(mapPackage());
@@ -1284,7 +1342,31 @@ public class MainActivity extends Activity {
         date.setText(new SimpleDateFormat("EEEE", Lang.locale()).format(now) + "\n" + new SimpleDateFormat("d MMMM", Lang.locale()).format(now));
     }
 
+    private void showCar() {
+        odoMoved();
+        if (gauge == null) return;
+        int meter = prefs.getInt("meter", 0);
+        String km = Lang.t(" กม.", " km");
+        if (car.trip < 0) gauge.setCar(car.average, null, null);
+        else if (meter == 1) gauge.setCar(car.average, distance(prefs.getFloat("tripB", 0) / 1000), Lang.t("ทริป B", "Trip B") + km);
+        else if (meter == 2) gauge.setCar(car.average, odo() == 0 ? "--" : String.valueOf(odo()), "ODO" + km);
+        else gauge.setCar(car.average, distance(car.trip), Lang.t("ทริป A", "Trip A") + km);
+    }
+
+    private static String distance(float km) { return String.format(Locale.US, km < 1000 ? "%.1f" : "%.0f", km); }
+
+    /** The car does not send trip B or the odometer, so CarOps keeps both and the driver can correct them. */
+    private boolean editMeter() {
+        int meter = prefs.getInt("meter", 0);
+        if (meter == 1) askNumber(Lang.t("ทริป B (กม.) ใส่ 0 เพื่อเริ่มใหม่", "Trip B (km), 0 to start again"), Math.round(prefs.getFloat("tripB", 0) / 1000),
+                n -> { prefs.edit().putFloat("tripB", n * 1000f).apply(); showCar(); });
+        else if (meter == 2) askNumber(Lang.t("เลขไมล์ตอนนี้ (กม.)", "Current odometer (km)"), odo(), this::setOdo);
+        else say(Lang.t("ทริป A มาจากรถ รีเซ็ตได้ที่หน้าปัดรถ", "Trip A comes from the car. Reset it on the dashboard."));
+        return true;
+    }
+
     private void showSpeed() {
+        odoMoved();
         if (gauge == null) return;
         int v = drive.speed;
         gauge.setSpeed(v, prefs.getBoolean("alert", true) && v > prefs.getInt("limit", 90));

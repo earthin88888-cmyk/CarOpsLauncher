@@ -1,11 +1,17 @@
 ## ไทย
-- แตะแถบดูแลรถบนหน้าหลักเพื่อดูรายการถัดไป ถ้ามีรายการใกล้ครบ จะกลับมาโชว์เองใน 10 วินาที แตะค้างเพื่อเปิดหน้าดูแลรถ
-- รถ Honda บางรุ่นที่จออ่านข้อมูลรถได้ (กล่อง CAN ยี่ห้อ Raise): เห็นอัตราสิ้นเปลืองและทริปใต้ความเร็ว แตะเพื่อสลับทริป A, ทริป B และเลขไมล์ แตะค้างเพื่อแก้เลข
-- รถกลุ่มนี้เลขไมล์จะนับตามรถ ไม่ต้องพึ่ง GPS กรอกเลขจากหน้าปัดครั้งเดียว
-- ระยะที่เหลือในหน้าดูแลรถเปลี่ยนตามเลขไมล์ทันที
+- ธีมหน้าหลัก 7 แบบ แต่ละแบบวางแผนที่ เพลง และความเร็วคนละที่ อัปเดตแล้วหน้าจอยังเหมือนเดิมจนกว่าจะเลือกเองที่ ตั้งค่า > ธีม
+- ธีม "ถนนของฉัน" เลือกรถได้ 5 คัน คันละ 5 สี ถนนวิ่งตามความเร็วรถ และหยุดเมื่อรถจอด
+- ท้องฟ้า แสง และถนนเปลี่ยนตามเวลาและอากาศจริง หรือเลือกเองก็ได้
+- ถนนโค้งตามการเลี้ยว ใช้ข้อมูลพวงมาลัยถ้าจออ่านได้ ถ้าไม่ได้จะใช้ GPS
+- ตั้งแอปบนแถบปุ่ม แผนที่ และเพลงได้ในหน้าเดียว ที่ ตั้งค่า > เลือกแอป
+- ภาพเคลื่อนไหวปรับเป็นเบาๆ หรือปิดได้
+- ไฟล์อัปเดตใหญ่ขึ้นเป็นประมาณ 17 MB เพราะมีภาพรถและท้องฟ้าอยู่ในแอป
 
 ## English
-- Tap the car care strip on the home screen for the next item. If something is nearly due, it comes back after 10 seconds. Press and hold to open Car care
-- Some Honda cars whose unit can read car data (Raise CAN box): fuel use and trip under the speed. Tap to switch between trip A, trip B and odometer, press and hold to correct them
-- On those cars the odometer follows the car instead of GPS. Enter the dashboard number once
-- The distance left in Car care now updates at once
+- 7 home screen themes, each with the map, music and speed in different places. Your screen stays as it is until you pick one in Settings > Theme
+- The "My road" theme: choose from 5 cars in 5 colours. The road moves with your speed and stops when you stop
+- The sky, light and road follow the real time and weather, or you can choose them
+- The road bends when you turn. It uses the steering wheel if your unit can read it, and GPS if not
+- Choose the apps for the buttons, map and music on one page, in Settings > Choose apps
+- Motion can be made gentle or turned off
+- The update is now about 17 MB, because the car and sky pictures are inside the app

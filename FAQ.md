@@ -73,13 +73,17 @@ Press Home. If it happens again, read the crash log with the command above, swit
 2. Check that Google Maps is installed on the unit. If the card shows "Open map", close Maps from the recent apps screen, then tap that button.
 3. Check Settings > Map and weather > Show map in the card (ตั้งค่า > แผนที่และอากาศ > แสดงแผนที่ในการ์ด). If it says window mode is off on this unit, `enable_freeform_support` is not `1`: set it as in AI-INSTALL.md step 4. If the card is still empty, ask the person to restart the unit the way they normally do.
 
+### The map lies in the wrong place after changing the theme
+
+CarOps can only move a map window that it opened itself. Restart the unit, and CarOps opens the map in the right place.
+
 ### I closed the map with X
 
 Tap the left card, where it says Google Maps. The map opens in the card again.
 
 ### I want Waze instead
 
-Settings > Map and weather > Map app (ตั้งค่า > แผนที่และอากาศ > แอปแผนที่). Waze must be installed.
+Settings > Choose apps > Map (ตั้งค่า > เลือกแอป > แผนที่), then tap Waze or any other map app. It must be installed.
 
 ## Speed and weather
 
@@ -149,7 +153,7 @@ No. They are lost only if CarOps is uninstalled.
 
 ### Change the apps in the bar
 
-Settings > App bar (ตั้งค่า > แถบแอป): tap a slot, then the app.
+Settings > Choose apps (ตั้งค่า > เลือกแอป): tap a slot, then the app. The map and music cards are at the end of the same row. Or press and hold an app in the list of all apps and choose where it goes.
 
 ### The language is wrong
 
@@ -158,6 +162,18 @@ CarOps follows the unit's language: Thai when it is Thai, English for everything
 ### Where are the car's own settings?
 
 Shortcuts > Car settings (ทางลัด > ตั้งค่ารถ).
+
+### Change the theme, the car or the background
+
+Settings > Theme, Car and road, or Background (ตั้งค่า > ธีม, รถและถนน, พื้นหลัง). Any background works with any theme.
+
+### The moving background is slow, hot or distracting
+
+Settings > Theme > Moving background (ตั้งค่า > ธีม > พื้นหลังเคลื่อนไหว): choose Gentle or Off. CarOps also draws fewer pixels by itself when the unit cannot keep up. If the unit cannot show it at all, CarOps falls back to a plain background; choosing a moving one again makes it try again.
+
+### The road bends the wrong way, or not at all
+
+Only some cars share the steering angle, and which way counts up differs. CarOps compares it with GPS in real corners and corrects itself after a few turns. Without the angle, the road bends from GPS, so only while driving.
 
 ## Other questions
 

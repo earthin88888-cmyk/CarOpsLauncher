@@ -19,6 +19,6 @@ Road surface: Clean Asphalt, Poly Haven, CC0
 Reflections on the cars: Narrow Moonlit Road, Poly Haven, CC0
 polyhaven.com
 
-Skies, clouds, trees and other backgrounds: made for CarOps with Z-Image Turbo.
+Skies, clouds, trees and other backgrounds: made for CarOps, most of them with Z-Image Turbo.
 
 CarOps is not connected with the makers of any car shown.

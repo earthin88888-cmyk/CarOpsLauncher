@@ -20,6 +20,19 @@ Road tax, insurance, engine oil, air filter, tyres, or anything you add. Each it
 
 Enter your odometer once. CarOps adds the distance you drive from GPS while its home screen is showing. It does not count while another app fills the screen, so correct the number now and then. On cars that share their trip meter (see below) it follows the car instead and misses nothing.
 
+## Your own car on the road
+
+![A car on a road in the evening, with the map, clock and music around it](docs/road.jpg)
+
+The My road theme shows your car from behind, on a road that follows your real drive.
+
+- It moves with your speed and stops when you stop.
+- It bends with the steering wheel on cars that share the angle (see car data below), and with your GPS heading on the others.
+- It is dry, wet, rainy, stormy or foggy like the weather outside, and the sun and light follow the clock.
+- Choose one of five cars and five colours, and the night sky.
+
+There are six more layouts, such as a large map, a big clock over a live sky, and a minimal one. Set the movement to full, gentle or off.
+
 ## Glass you can tune
 
 ![The glass opacity slider moving from clear to solid](docs/glass.gif)
@@ -40,13 +53,13 @@ Speed comes from GPS, so there is nothing to wire up. The number turns red above
 
 ![Different backgrounds in light and dark mode](docs/themes.gif)
 
-Switch by hand or let it change with the time of day. Choose one of five backgrounds or use your own photo.
+Switch by hand or let it change with the time of day. Choose a moving background, a still one, or your own photo, with any layout.
 
 ## Also on the screen
 
-- **The real Google Maps app**, or Waze, live inside the home screen. No API key.
+- **The real Google Maps app**, Waze or another map app, live inside the home screen. No API key.
 - **Music from any app**, such as Spotify or YouTube Music, with cover art, volume and mute.
-- **Your apps** in a bar you arrange yourself, with large buttons.
+- **Your apps** in a bar you arrange yourself, with large buttons. The map and music cards can use any app too.
 - **Weather** for where you are.
 - **Brightness, glass and car settings** one tap away in Shortcuts.
 - **Updates from GitHub**, offered only while parked. Skip one for 24 hours if it is a bad time.

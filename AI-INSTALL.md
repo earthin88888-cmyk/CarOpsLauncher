@@ -154,7 +154,7 @@ What you may see instead:
 Tell the person, briefly:
 
 - It is done, and they can touch the screen again.
-- Choose the apps in the bar in Settings > App bar (ตั้งค่า > แถบแอป). Offer nothing else unless they ask.
+- Choose the apps in the bar in Settings > Choose apps (ตั้งค่า > เลือกแอป). Offer nothing else unless they ask.
 - The app follows the unit's language: Thai, or English for every other language.
 - New versions show up on the screen while parked. Google Play Protect may ask to scan the app during an update.
 - The speed comes from GPS and can differ from the dashboard.

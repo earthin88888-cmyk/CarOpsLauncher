@@ -23,6 +23,7 @@ You are installing a ready-made home screen app on an Alpha Coustic Q11 car head
 - Screenshots can show the person's home and saved places. Keep them on the computer and never upload or commit them.
 - If a check fails, stop, say what happened, and undo with "Go back to the factory home screen" below if Home was already changed.
 - Do not say a step worked until its check passed.
+- For problems not covered here, read https://raw.githubusercontent.com/homelouis/CarOpsLauncher/main/FAQ.md before trying anything else.
 
 ## Commands on Mac and Windows
 
@@ -157,6 +158,7 @@ Tell the person, briefly:
 - The app follows the unit's language: Thai, or English for every other language.
 - New versions show up on the screen while parked. Google Play Protect may ask to scan the app during an update.
 - The speed comes from GPS and can differ from the dashboard.
+- If something goes wrong later, they can ask you again: answers are in FAQ.md, linked in the rules above.
 - To undo, they can ask you for the factory home screen, or change it on the unit in CarOps Settings > System > Original home screen.
 - **Turn USB debugging off now.** On Wi-Fi, other devices on the same network may be able to control the unit while it is on.
 

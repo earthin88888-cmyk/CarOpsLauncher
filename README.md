@@ -29,6 +29,8 @@ Install CarOps on my car screen. Read https://raw.githubusercontent.com/homeloui
 
 อยากกลับไปใช้หน้าหลักเดิม บอก AI ตัวเดิมได้เลย ขั้นตอนอยู่ในไฟล์เดียวกัน
 
+ติดปัญหา / Problems: [FAQ.md](FAQ.md) มีข้อความให้วางใน AI เช่นกัน
+
 ## สำหรับคนแก้โค้ด (Windows)
 
 | ไฟล์ | ทำที่ไหน | ทำอะไร |

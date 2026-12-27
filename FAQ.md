@@ -1,0 +1,172 @@
+# CarOps: problems and answers
+
+**For people:** paste this into your AI assistant and add what you see on the car screen.
+
+> CarOps on my car screen has a problem: (say what you see). Read https://raw.githubusercontent.com/homelouis/CarOpsLauncher/main/FAQ.md and help me fix it.
+
+**ภาษาไทย:** วางข้อความนี้ให้ AI แล้วบอกว่าเห็นอะไรบนจอ
+
+> CarOps บนจอรถมีปัญหา: (บอกสิ่งที่เห็น) อ่าน https://raw.githubusercontent.com/homelouis/CarOpsLauncher/main/FAQ.md แล้วช่วยแก้ให้หน่อย
+
+---
+
+## For the assistant
+
+- Find the matching problem below. Give the fix the person can do on the car screen first. Use `adb` only if that does not help.
+- Answer in the person's language, one step at a time, and ask what they see before the next step.
+- The rules, the way to run `adb` on Mac and Windows, and how to connect are in [AI-INSTALL.md](https://raw.githubusercontent.com/homelouis/CarOpsLauncher/main/AI-INSTALL.md). They apply here too. The car must be parked.
+- If nothing here matches, say so. Do not guess, do not change other settings, and do not reset the unit. See "Still stuck" at the end.
+- Menu names are written as English (ไทย). The app shows Thai when the unit is set to Thai.
+
+With `adb` connected, these read the state and change nothing:
+
+```
+adb shell "dumpsys package io.github.homelouis.carops | grep versionName"
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+adb shell settings get global enable_freeform_support
+adb shell settings get secure enabled_notification_listeners
+adb shell appops get io.github.homelouis.carops REQUEST_INSTALL_PACKAGES
+adb logcat -d -b crash
+```
+
+## Connecting the computer
+
+### The computer cannot find the car screen
+
+1. The screen must be on, and USB debugging must be on in Developer options.
+2. The computer and the unit must be on the same Wi-Fi. Guest networks and some phone hotspots block devices from seeing each other. Try another network or a USB cable.
+3. The Q11 uses port 7575, not the usual 5555.
+4. On a Mac, "No route to host" usually means macOS is blocking the terminal or assistant app: System Settings > Privacy & Security > Local Network, allow it, restart that app.
+5. With a cable, try another cable and another USB port. Some cables only charge.
+
+### It says "unauthorized"
+
+Accept "Allow USB debugging?" on the car screen. If it does not show, turn USB debugging off and on, then reconnect.
+
+### It says "more than one device"
+
+Unplug phones and close Android emulators, or choose the car with `-s SERIAL`.
+
+### Developer options is not in Settings
+
+Open About in the unit's settings and tap "Build number" 7 times. If the unit asks for a password, ask the shop that installed it or Alpha Coustic. Do not guess passwords.
+
+## Home screen
+
+### The factory home screen came back
+
+Press Home once. If the factory screen stays, set CarOps as Home again with the `set-home-activity` command in AI-INSTALL.md step 4. After an update from a version older than 2026.12.27.1358, pressing Home once is normal.
+
+### I want the factory home screen back
+
+On the unit: Settings > System > Original home screen (ตั้งค่า > ระบบ > หน้าหลักเดิม) and choose the factory one. Or follow "Go back to the factory home screen" in AI-INSTALL.md.
+
+### The app closes or the screen stays black
+
+Press Home. If it happens again, read the crash log with the command above, switch back to the factory home screen so the unit can be used, and report it.
+
+## Google Maps card
+
+### Maps is not in the card, or a button says "Open map" (เปิดแผนที่)
+
+1. If Maps is open full screen, press Home. CarOps puts it back in the card.
+2. Check that Google Maps is installed on the unit. If the card shows "Open map", close Maps from the recent apps screen, then tap that button.
+3. Check Settings > Map and weather > Show map in the card (ตั้งค่า > แผนที่และอากาศ > แสดงแผนที่ในการ์ด). If it says window mode is off on this unit, `enable_freeform_support` is not `1`: set it as in AI-INSTALL.md step 4. If the card is still empty, ask the person to restart the unit the way they normally do.
+
+### I closed the map with X
+
+Tap the left card, where it says Google Maps. The map opens in the card again.
+
+### I want Waze instead
+
+Settings > Map and weather > Map app (ตั้งค่า > แผนที่และอากาศ > แอปแผนที่). Waze must be installed.
+
+## Speed and weather
+
+### The speed stays at 0 or is missing
+
+1. Speed comes from GPS. Under a roof or in a car park it does not work, and after starting it can take a few minutes with open sky.
+2. Check Settings > System > Location (ตั้งค่า > ระบบ > ตำแหน่ง) says Allowed, and that location is on in the unit's own settings.
+3. If Google Maps cannot find the car either, the problem is the GPS signal or antenna, not CarOps.
+
+### The speed differs from the dashboard
+
+Normal. CarOps measures with GPS, and dashboards usually show a little more than the real speed. Go by the dashboard.
+
+### The weather is missing
+
+It needs internet and a location. Check that the unit is online and that Settings > Map and weather > Show weather is on.
+
+## Music and sound
+
+### The music card says "Nothing playing" (ยังไม่ได้เล่นเพลง) while music plays
+
+1. Settings > System > Music control (ตั้งค่า > ระบบ > ควบคุมเพลง) must say Allowed. If not, tap Allow and turn on CarOps.
+2. Settings > Music (ตั้งค่า > เพลง): choose  (อัตโนมัติ), or the app that is playing. With one app chosen, the card ignores all others.
+3. The radio, AUX and some phone-link apps may not tell Android what is playing. Then the card cannot show it.
+
+### Volume or brightness does not change
+
+Brightness needs permission: `adb shell appops set io.github.homelouis.carops WRITE_SETTINGS allow`. If the volume buttons in CarOps do nothing, check whether the unit's own volume buttons work for the same sound.
+
+## Updates
+
+### No update appears
+
+- The update page only shows while parked: before the car first moves, or after it has stood still for about 3 minutes.
+- "Skip for now" (ข้ามไปก่อน) hides that version for 24 hours.
+- To check now: Settings > System > Check for updates (ตั้งค่า > ระบบ > ตรวจอัปเดต). Wait a few seconds. It answers if you have the latest version or if there is no internet.
+
+### Google Play Protect stops the update
+
+Play Protect may offer to scan the app because it is not from the Play Store. Scanning sends the app file to Google. The person decides. If they agree and the result is safe, tap Install. If Play Protect says the app is harmful, do not install: compare the file as in AI-INSTALL.md step 1 and report it. Do not turn Play Protect off.
+
+### "Not updated" (ยังไม่ได้อัปเดต)
+
+The install was cancelled or refused. Tap Check for updates and try again, and accept Android's question. If it asks to allow CarOps to install apps, allow it and go back. If it still fails, install the new version over the old one with AI-INSTALL.md. Settings are kept.
+
+### Do I lose my settings when updating?
+
+No. They are lost only if CarOps is uninstalled.
+
+## Settings
+
+### Change the apps in the bar
+
+Settings > App bar (ตั้งค่า > แถบแอป): tap a slot, then the app.
+
+### The language is wrong
+
+CarOps follows the unit's language: Thai when it is Thai, English for everything else. Change it in the unit's own language settings.
+
+### Where are the car's own settings?
+
+Shortcuts > Car settings (ทางลัด > ตั้งค่ารถ).
+
+## Other questions
+
+### Does it work on other car screens?
+
+It is made for the Alpha Coustic Q11 (2000x1200, Android 11) and has only been tested on that unit. It needs Android 11 or newer. Other units may show it wrongly.
+
+### Does it need root, or change the unit's software?
+
+No. It is a normal app. The factory home screen stays installed.
+
+### What does it send out?
+
+The approximate location to Open-Meteo for the weather (can be turned off), and update checks to GitHub. No usage statistics. Google Maps and music apps follow their own rules.
+
+### Should USB debugging stay on?
+
+No. Turn it off when finished. Updates and everything else in CarOps work without it.
+
+## Still stuck
+
+Go back to the factory home screen if the unit cannot be used. Then help the person write a report at https://github.com/homelouis/CarOpsLauncher/issues with:
+
+- what they did, what they expected and what happened,
+- the unit's model and Android version, and the CarOps version from Settings > System,
+- the lines about `io.github.homelouis.carops` from the crash log, if any.
+
+The report is public. Leave out addresses, IP addresses, serial numbers, names, Wi-Fi names, and screenshots that show a map or saved places. Show the text to the person and let them decide before it is posted.

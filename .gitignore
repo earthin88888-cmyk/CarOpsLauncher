@@ -1,0 +1,8 @@
+# Tools and output
+.tools/
+build/
+dist/
+
+# Private: signing key, and data read from your own car (screenshots can show your home)
+keys/
+backup/

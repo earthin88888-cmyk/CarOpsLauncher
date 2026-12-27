@@ -1,0 +1,94 @@
+package io.github.homelouis.carops;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.view.View;
+import android.view.animation.LinearInterpolator;
+
+/** Speedometer, 0 to 180 km/h over 270 degrees. */
+final class GaugeView extends View {
+    static final int MAX = 180;
+    private final Look look;
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF arc = new RectF(-160, -160, 160, 160);
+    private float shown;
+    private int speed = -1;
+    private boolean over;
+    private ValueAnimator anim;
+
+    GaugeView(Context c, Look look) {
+        super(c);
+        this.look = look;
+        setSpeed(-1, false);
+    }
+
+    /** speed below zero means there is no GPS fix. */
+    void setSpeed(int speed, boolean over) {
+        setContentDescription(speed < 0 ? Lang.t("ยังไม่มีสัญญาณ GPS", "No GPS signal yet") : Lang.t("ความเร็ว ", "Speed ") + speed + Lang.t(" กิโลเมตรต่อชั่วโมง", " kilometres per hour"));
+        if (speed == this.speed && over == this.over) return;
+        this.speed = speed;
+        this.over = over;
+        if (anim != null) anim.cancel();
+        anim = ValueAnimator.ofFloat(shown, Math.min(MAX, Math.max(0, speed)));
+        anim.setDuration(700);
+        anim.setInterpolator(new LinearInterpolator());
+        anim.addUpdateListener(a -> { shown = (float) a.getAnimatedValue(); invalidate(); });
+        anim.start();
+        invalidate();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (anim != null) anim.cancel();
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        float s = Math.min(getWidth() / 360f, getHeight() / 292f);
+        c.translate(getWidth() / 2f, (getHeight() - 292 * s) / 2 + 170 * s);
+        c.scale(s, s);
+        p.setTypeface(Look.face(getContext(), false));
+        p.setTextAlign(Paint.Align.CENTER);
+
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(14);
+        p.setColor(look.soft);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawArc(arc, 135, 270, false, p);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setColor(over ? look.warn : look.accent);
+        c.drawArc(arc, 135, shown * 1.5f, false, p);
+
+        for (int v = 0; v <= MAX; v += 5) {
+            boolean major = v % 20 == 0;
+            c.save();
+            c.rotate(v * 1.5f - 135);
+            p.setColor(major ? look.ink : look.dim);
+            p.setStrokeWidth(major ? 3 : 1.4f);
+            c.drawLine(0, major ? -137 : -139.5f, 0, major ? -149 : -146.5f, p);
+            c.restore();
+        }
+        c.save();
+        c.rotate(shown * 1.5f - 135);
+        p.setColor(look.ink);
+        p.setStrokeWidth(6);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(0, -128, 0, -168, p);
+        c.restore();
+
+        p.setStyle(Paint.Style.FILL);
+        p.setTextSize(18);
+        p.setColor(look.dim);
+        for (int v = 0; v <= MAX; v += 20) {
+            double a = Math.toRadians(v * 1.5 - 225);
+            c.drawText(String.valueOf(v), (float) Math.cos(a) * 117, (float) Math.sin(a) * 117 + 6, p);
+        }
+        p.setTextSize(20);
+        c.drawText(speed < 0 ? Lang.t("รอ GPS", "No GPS") : Lang.t("กม./ชม.", "km/h"), 0, 68, p);
+        p.setTextSize(104);
+        p.setColor(over ? look.warn : look.ink);
+        c.drawText(speed < 0 ? "--" : String.valueOf(speed), 0, 34, p);
+    }
+}

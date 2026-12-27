@@ -16,7 +16,7 @@ Road tax, insurance, engine oil, air filter, tyres, or anything you add. Each it
 - It changes colour when it is close: 7, 15 or 30 days before a date, or within 1,000 km.
 - One tap after the service or renewal starts the next countdown.
 
-Enter your odometer once. CarOps adds the distance you drive from GPS, and you can correct it any time.
+Enter your odometer once. CarOps adds the distance you drive from GPS while its home screen is showing. It does not count while another app fills the screen, so correct the number now and then.
 
 ## Glass you can tune
 

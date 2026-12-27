@@ -13,6 +13,24 @@ A clean home screen (launcher) for the Alpha Coustic Q11 car head unit: live Goo
 
 หน้าหลักใหม่สำหรับจอรถ Alpha Coustic Q11 (2000x1200 หน้าเครื่องเขียน Android 14 แต่ระบบจริงคือ Android 11) ไม่ต้อง root ไม่ลบแอปเดิม และย้อนกลับได้
 
+## ติดตั้งด้วย AI (Mac และ Windows)
+
+เปิด AI ที่รันคำสั่งบนคอมได้ เช่น Claude Code, Codex, Gemini CLI หรือ Cursor แล้ววางข้อความนี้ AI จะเตรียมคอม ติดตั้ง และตรวจให้เอง คุณแค่เปิด USB debugging บนจอรถ
+
+```
+ติดตั้ง CarOps บนจอรถให้หน่อย อ่าน https://raw.githubusercontent.com/homelouis/CarOpsLauncher/main/AI-INSTALL.md แล้วทำตามทีละขั้น
+```
+
+**English:** open an AI assistant that can run commands on your computer and paste this. It prepares the computer, installs CarOps and checks it. You only turn on USB debugging on the car screen.
+
+```
+Install CarOps on my car screen. Read https://raw.githubusercontent.com/homelouis/CarOpsLauncher/main/AI-INSTALL.md and follow it step by step.
+```
+
+อยากกลับไปใช้หน้าหลักเดิม บอก AI ตัวเดิมได้เลย ขั้นตอนอยู่ในไฟล์เดียวกัน
+
+## สำหรับคนแก้โค้ด (Windows)
+
 | ไฟล์ | ทำที่ไหน | ทำอะไร |
 |---|---|---|
 | `0-setup.cmd` | คอม ครั้งเดียว | โหลดเครื่องมือไว้ใน `.tools` |

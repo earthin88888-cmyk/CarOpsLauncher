@@ -411,12 +411,16 @@ public class MainActivity extends Activity {
         sheet.setClickable(true);
         sheet.setGravity(Gravity.CENTER);
         backdrop.applyGlass(sheet, 0, look.sheet);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        sheet.addView(logo, size(190, 190, 0));
         TextView title = text(Lang.t("มีเวอร์ชันใหม่ ต้องอัปเดตก่อนใช้งานต่อ", "A new version is required"), 34, look.ink, true);
         title.setGravity(Gravity.CENTER);
         sheet.addView(title, size(900, -2, 0));
         gap(sheet, 10);
         TextView about = text(Lang.t("เวอร์ชัน ", "Version ") + update.version + (update.notes.isEmpty() ? "" : "\n\n" + update.notes), 21, look.dim, false);
         about.setGravity(Gravity.CENTER);
+        about.setSingleLine(false);
         about.setMaxLines(9);
         sheet.addView(about, size(900, -2, 0));
         gap(sheet, 28);

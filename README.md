@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="112" alt="CarOps logo">
+
 # CarOpsLauncher
 
 A clean home screen (launcher) for the Alpha Coustic Q11 car head unit: live Google Maps card, GPS speedometer, music, car care, light and dark mode. Thai and English. Not made or endorsed by Alpha Coustic.

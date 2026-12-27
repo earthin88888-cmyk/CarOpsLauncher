@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512">
+  <title>CarOps</title>
+  <defs>
+    <linearGradient id="bg" x1="18" y1="18" x2="90" y2="90" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#16263F"/><stop offset="1" stop-color="#060A12"/></linearGradient>
+    <linearGradient id="arc" x1="36" y1="78" x2="70" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1463FF"/><stop offset=".55" stop-color="#2E9BFF"/><stop offset="1" stop-color="#6BF3FF"/></linearGradient>
+  </defs>
+  <rect x="18" y="18" width="72" height="72" rx="17" fill="url(#bg)"/>
+  <path d="M70.97 37.03A24 24 0 1 0 70.97 70.97" fill="none" stroke="url(#arc)" stroke-width="8" stroke-linecap="round"/>
+  <path transform="translate(53 55) rotate(45)" d="M0-14 10 10.5 0 5.5-10 10.5Z" fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+</svg>

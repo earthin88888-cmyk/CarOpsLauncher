@@ -417,16 +417,28 @@ public class MainActivity extends Activity {
         backdrop.applyGlass(sheet, 0, look.sheet);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
-        sheet.addView(logo, size(190, 190, 0));
+        sheet.addView(logo, size(130, 130, 0));
         TextView title = text(Lang.t("มีเวอร์ชันใหม่", "New version available"), 34, look.ink, true);
         title.setGravity(Gravity.CENTER);
         sheet.addView(title, size(900, -2, 0));
         gap(sheet, 10);
-        TextView about = text(Lang.t("เวอร์ชัน ", "Version ") + update.version + (update.notes.isEmpty() ? "" : "\n\n" + update.notes), 21, look.dim, false);
+        TextView about = text(Lang.t("เวอร์ชัน ", "Version ") + update.version, 20, look.dim, false);
         about.setGravity(Gravity.CENTER);
-        about.setSingleLine(false);
-        about.setMaxLines(9);
         sheet.addView(about, size(900, -2, 0));
+        if (!update.notes.isEmpty()) {
+            gap(sheet, 20);
+            TextView news = text(update.notes, 21, look.ink, false);
+            news.setSingleLine(false);
+            news.setLineSpacing(px(6), 1);
+            news.setPadding(px(30), px(20), px(30), px(20));
+            news.setBackground(round(look.soft, 24));
+            View box = scroll(news);
+            sheet.addView(box, size(820, -2, 0));
+            // Long notes scroll, so the buttons always stay on the screen.
+            box.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (b - t > px(250)) v.post(() -> { v.getLayoutParams().height = px(250); v.requestLayout(); });
+            });
+        }
         gap(sheet, 28);
         sheet.addView(pill(installing ? Lang.t("กำลังติดตั้ง...", "Installing...") : Lang.t("อัปเดตเลย", "Update now"), look.accent, look.onAccent, v -> { if (!installing) installUpdate(); }), size(420, 76, 0));
         gap(sheet, 14);

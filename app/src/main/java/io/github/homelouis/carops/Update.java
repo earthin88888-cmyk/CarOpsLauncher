@@ -55,10 +55,22 @@ final class Update {
             String digest = a.optString("digest");
             if (digest.startsWith("sha256:") && !digest.substring(7).equalsIgnoreCase(sha256(f))) throw new IOException("Download is damaged");
             if (!ours(c, f)) throw new IOException("Release is not a newer build signed with our key");
-            String notes = release.isNull("body") ? "" : release.optString("body").trim();
-            return new Update(tag.substring(1), notes.length() > 400 ? notes.substring(0, 400) + "…" : notes, f);
+            return new Update(tag.substring(1), release.isNull("body") ? "" : notes(release.optString("body")), f);
         }
         return null;
+    }
+
+    /** Releases hold a "## ไทย" and a "## English" part. Takes the one in the system language, or everything if there is none. */
+    static String notes(String body) {
+        String text = body.replace("\r", "");
+        int from = text.indexOf(Lang.t("## ไทย\n", "## English\n"));
+        if (from >= 0) {
+            from = text.indexOf('\n', from) + 1;
+            int to = text.indexOf("\n## ", from);
+            text = to < 0 ? text.substring(from) : text.substring(from, to);
+        }
+        text = text.replaceAll("(?m)^[-*] ", "•  ").trim();
+        return text.length() > 900 ? text.substring(0, 900) + "…" : text;
     }
 
     /** Android checks the signature again; doing it here avoids demanding an update that cannot be installed. */

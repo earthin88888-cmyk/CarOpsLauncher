@@ -25,7 +25,7 @@ import java.security.MessageDigest;
 /** A newer release on GitHub, already downloaded and checked. */
 final class Update {
     static final String RESULT = "io.github.homelouis.carops.INSTALL_RESULT";
-    private static final String REPO = "homelouis/CarOpsLauncher", APK = "carops-launcher.apk";
+    private static final String REPO = "earthin88888-cmyk/CarOpsLauncher", APK = "carops-launcher.apk";
     private static final int MAX = 50_000_000;
 
     final String version, notes;

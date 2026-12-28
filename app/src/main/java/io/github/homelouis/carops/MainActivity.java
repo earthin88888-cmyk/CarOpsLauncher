@@ -73,13 +73,13 @@ public class MainActivity extends Activity {
     private static final long SKIP_MS = 24 * 3_600_000L;
     private static final int PICK_PHOTO = 1, ASK_LOCATION = 2, SLOTS = 6;
     private static final long PICK_MS = 10_000;
-    private static final int HOME = 0, APPS = 1, SETTINGS = 2, CARE = 3;
+    private static final int HOME = 0, APPS = 1, SETTINGS = 2, CARE = 3, EXPENSES = 4;
     private static final int FREEFORM = 5; // Android's windowing mode for apps in a window.
     /** Android 11, as on the Q11, does not shrink a full-screen app that is opened again with a smaller size. */
     private static final boolean OLD_WINDOWS = Build.VERSION.SDK_INT <= 30;
     private static final String OWN_SETTINGS = "@settings", CAR_SETTINGS = "@car", AUTO = "";
     private final String[][] sections = {{"look", Lang.t("หน้าตา", "Look")}, {"bg", Lang.t("พื้นหลัง", "Background")}, {"dock", Lang.t("แถบแอป", "App bar")}, {"music", Lang.t("เพลง", "Music")},
-            {"speed", Lang.t("ความเร็ว", "Speed")}, {"care", Lang.t("ดูแลรถ", "Car care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"sys", Lang.t("ระบบ", "System")}};
+            {"speed", Lang.t("ความเร็ว", "Speed")}, {"care", Lang.t("ดูแลรถ", "Car care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"startup", Lang.t("เปิดอัตโนมัติ", "Startup")}, {"sys", Lang.t("ระบบ", "System")}};
     private final String[][] scenes = {{"gauge", Lang.t("มาตรวัด", "Gauge")}, {"plain", Lang.t("เรียบ", "Plain")}, {"hills", Lang.t("ภูเขา", "Hills")},
             {"wave", Lang.t("คลื่น", "Waves")}, {"city", Lang.t("เมือง", "City")}, {"photo", Lang.t("รูปของฉัน", "My photo")}};
     /** Words that identify an app: they pick the first dock and give known apps a line icon. */
@@ -191,6 +191,7 @@ public class MainActivity extends Activity {
         audio = getSystemService(AudioManager.class);
         sessions = getSystemService(MediaSessionManager.class);
         care = new Care(prefs);
+        readLedger();
         car = new CarData(this, prefs, this::showCar);
         drive = new Drive(this, prefs, car, this::onSpeed);
         photo = BitmapFactory.decodeFile(photoFile().getPath());
@@ -229,6 +230,7 @@ public class MainActivity extends Activity {
         showAll();
         refreshWeather();
         started = true;
+        launchAfterBoot();
         dockMapSoon();
     }
 
@@ -283,7 +285,7 @@ public class MainActivity extends Activity {
         dockMapSoon();
     }
 
-    @Override public void onBackPressed() { if (page != HOME || quick) go(HOME); } // Home never exits.
+    @Override public void onBackPressed() { if (page == EXPENSES) go(CARE); else if (page != HOME || quick) go(HOME); } // Home never exits.
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         if (code == ASK_LOCATION) { drive.start(); build(); }
@@ -352,6 +354,7 @@ public class MainActivity extends Activity {
             backdrop.applyGlass(sheet, 0, look.sheet);
             if (page == APPS) appsPage(sheet);
             else if (page == SETTINGS) settingsPage(sheet);
+            else if (page == EXPENSES) expenses(sheet);
             else carePage(sheet);
             root.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
         }
@@ -912,6 +915,45 @@ public class MainActivity extends Activity {
 
     // ---- Settings ----
 
+    private int bootNumber() {
+        try { return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1); }
+        catch (SecurityException denied) { return -1; }
+    }
+
+    private void startupPicker(LinearLayout c) {
+        String id = prefs.getString("bootApp", "");
+        App chosen = find(id);
+        row(c, Lang.t("เปิดครั้งเดียวหลังบูต", "Launch once after boot"),
+                chosen == null ? Lang.t("ปิด", "Off") : chosen.label,
+                pill(Lang.t("ปิด", "Off"), look.soft, look.ink, v -> set("bootApp", "")), 120, 60);
+        if (bootNumber() < 0) {
+            c.addView(text(Lang.t("จอนี้ไม่รายงานรอบบูต", "Boot counter unavailable"), 20, look.dim, false));
+            return;
+        }
+        c.addView(appGrid(5, apps, null, picked -> {
+            prefs.edit().putInt("lastBoot", bootNumber()).apply();
+            set("bootApp", picked);
+        }, id), size(-1, 0, 1));
+    }
+
+    // A return from another app, a redraw and a screen wake are not new boots.
+    private void launchAfterBoot() {
+        if (!started || !hasWindowFocus() || page != HOME || quick || asking || updateShown) return;
+        String id = prefs.getString("bootApp", "");
+        if (id.isEmpty()) return;
+        int boot = bootNumber();
+        if (boot < 0 || prefs.getInt("lastBoot", boot) == boot) return;
+        ComponentName target = ComponentName.unflattenFromString(id);
+        if (target == null || target.getPackageName().equals(getPackageName())) return;
+        prefs.edit().putInt("lastBoot", boot).apply();
+        launch(target);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && started) launchAfterBoot();
+    }
+
     private void settingsPage(LinearLayout sheet) {
         header(sheet, Lang.t("ตั้งค่า", "Settings"));
         LinearLayout body = box(false);
@@ -937,6 +979,7 @@ public class MainActivity extends Activity {
 
     private void fillSection(LinearLayout c) {
         switch (section) {
+            case "startup": startupPicker(c); break;
             case "look":
                 row(c, "D-MAX Hi-Lander", Lang.t("ปิดเพื่อใช้หน้าหลัก CarOps เดิม", "Turn off for the original CarOps layout"), toggle("premium"), 104, 60);
                 row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "dark", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
@@ -1087,6 +1130,150 @@ public class MainActivity extends Activity {
     private int odo() { return prefs.getInt("odo", 0); }
     private int warnDays() { return Integer.parseInt(prefs.getString("warnDays", "30")); }
 
+    private Ledger ledger;
+    private boolean logError;
+
+    private void readLedger() {
+        try {
+            Ledger book = new Ledger();
+            org.json.JSONArray data = new org.json.JSONArray(prefs.getString("expenses.v1", "[]"));
+            for (int i = 0; i < data.length(); i++) {
+                org.json.JSONArray a = data.getJSONArray(i);
+                book.rows.add(new Ledger.Entry(LocalDate.parse(a.getString(0)), a.getInt(1), a.getLong(2),
+                        a.getInt(3), a.getBoolean(4), a.getString(5)));
+            }
+            book.order();
+            ledger = book;
+        } catch (org.json.JSONException | RuntimeException bad) {
+            logError = true; // Never replace unreadable records with an empty list.
+        }
+    }
+
+    private void changeRecord(Ledger.Entry old, Ledger.Entry value) {
+        Ledger book = new Ledger();
+        book.rows.addAll(ledger.rows);
+        if (old != null) book.rows.remove(old);
+        if (value != null) book.rows.add(value);
+        book.order();
+        org.json.JSONArray data = new org.json.JSONArray();
+        for (Ledger.Entry e : book.rows) {
+            data.put(new org.json.JSONArray().put(e.day.toString()).put(e.km).put(e.satang)
+                    .put(e.ml).put(e.full).put(e.note));
+        }
+        prefs.edit().putString("expenses.v1", data.toString()).apply();
+        ledger = book;
+        build();
+    }
+
+    private static String money(long satang) {
+        return String.format(Locale.US, "฿%,.2f", satang / 100.0);
+    }
+
+    private void expenses(LinearLayout sheet) {
+        LinearLayout head = header(sheet, Lang.t("ประวัติและค่าใช้จ่าย", "Vehicle expenses"));
+        if (logError) {
+            sheet.addView(text(Lang.t("อ่านประวัติไม่ได้ ข้อมูลเดิมยังอยู่", "Cannot read history. Data preserved."), 23, look.warn, true));
+            return;
+        }
+        head.addView(pill(Lang.t("+ เติมน้ำมัน", "+ Fuel"), look.accent, look.onAccent,
+                v -> entryDialog(true, null)), 1, size(190, 60, 0));
+        head.addView(pill(Lang.t("+ ซ่อมบำรุง", "+ Service"), look.soft, look.ink,
+                v -> entryDialog(false, null)), 2, size(200, 60, 0));
+        Ledger.Totals t = ledger.totals();
+        LinearLayout totals = box(false);
+        totals.addView(text(Lang.t("น้ำมัน  ", "Fuel  ") + money(t.fuel), 23, look.ink, true), size(0, -2, 1));
+        totals.addView(text(Lang.t("ซ่อมบำรุง  ", "Service  ") + money(t.service), 23, look.ink, true), size(0, -2, 1));
+        totals.addView(text(Lang.t("รวมทั้งหมด  ", "Total  ") + money(t.fuel + t.service), 23, look.accent, true), size(0, -2, 1));
+        sheet.addView(totals, size(-1, 46, 0));
+        String stats = t.distance == 0
+                ? Lang.t("บันทึกเต็มถัง 2 ครั้งที่เลขไมล์ต่างกันเพื่อดูอัตราสิ้นเปลือง", "Log two full tanks at different odometer readings to see economy")
+                : String.format(Locale.US, Lang.t("ช่วงเต็มถัง  %,d กม.  •  %.2f กม./ลิตร  •  ค่าน้ำมัน %.2f บาท/กม.",
+                        "Full tank intervals  %,d km  •  %.2f km/L  •  Fuel %.2f THB/km"), t.distance, t.efficiency(), t.perKm());
+        sheet.addView(text(stats, 21, look.dim, false), size(-1, 44, 0));
+        gap(sheet, 10);
+        LinearLayout list = box(true);
+        if (ledger.rows.isEmpty()) list.addView(text(Lang.t("ยังไม่มีรายการ กด + เพื่อเริ่มบันทึก", "No records yet. Tap + to start."), 23, look.ink, false));
+        for (int i = ledger.rows.size() - 1; i >= 0; i--) {
+            Ledger.Entry e = ledger.rows.get(i);
+            LinearLayout line = box(false);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(px(20), 0, px(20), 0);
+            press(line, look.soft, 18, v -> entryDialog(e.ml > 0, e));
+            String kind = e.ml == 0 ? Lang.t("ซ่อมบำรุง", "Service")
+                    : String.format(Locale.US, "%.3f L", e.ml / 1000.0) + (e.full ? Lang.t(" เต็มถัง", " Full") : Lang.t(" เติมย่อย", " Partial"));
+            line.addView(text(e.day.toString(), 20, look.dim, false), size(165, -2, 0));
+            line.addView(text(Care.num(e.km) + " km", 20, look.ink, false), size(170, -2, 0));
+            line.addView(text(kind + "   " + e.note, 21, look.ink, false), size(0, -2, 1));
+            line.addView(text(money(e.satang) + "   ›", 22, look.accent, true));
+            list.addView(line, size(-1, 74, 0));
+            gap(list, 8);
+        }
+        sheet.addView(scroll(list), size(-1, 0, 1));
+    }
+
+    private EditText field(LinearLayout form, String hint, String value, int type) {
+        EditText input = new EditText(form.getContext());
+        input.setSingleLine();
+        input.setInputType(type);
+        input.setHint(hint);
+        input.setText(value);
+        input.setSelectAllOnFocus(true);
+        form.addView(input, size(-1, -2, 0));
+        return input;
+    }
+
+    private void entryDialog(boolean fuel, Ledger.Entry old) {
+        if (drive.speed > 0) { say(Lang.t("กรุณาจอดรถก่อน", "Park first")); return; }
+        AlertDialog.Builder b = new AlertDialog.Builder(this, look.dark ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert);
+        ScrollView scroll = new ScrollView(b.getContext());
+        LinearLayout form = new LinearLayout(b.getContext());
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(px(24), 0, px(24), 0);
+        scroll.addView(form);
+        android.widget.Button dateButton = new android.widget.Button(b.getContext());
+        dateButton.setText((old == null ? LocalDate.now() : old.day).toString());
+        dateButton.setOnClickListener(v -> {
+            LocalDate d = LocalDate.parse(dateButton.getText());
+            new android.app.DatePickerDialog(this, (p, y, m, day) -> dateButton.setText(LocalDate.of(y, m + 1, day).toString()),
+                    d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()).show();
+        });
+        form.addView(dateButton);
+        int number = InputType.TYPE_CLASS_NUMBER, decimal = number | InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        EditText km = field(form, Lang.t("เลขไมล์จริง (กม.)", "Odometer (km)"), old == null ? "" : "" + old.km, number);
+        EditText cost = field(form, Lang.t("ยอดที่จ่าย (บาท)", "Total paid (THB)"), old == null ? "" : java.math.BigDecimal.valueOf(old.satang, 2).toPlainString(), decimal);
+        EditText litres = fuel ? field(form, Lang.t("จำนวนลิตร", "Litres"), old == null ? "" : java.math.BigDecimal.valueOf(old.ml, 3).toPlainString(), decimal) : null;
+        android.widget.CheckBox full = new android.widget.CheckBox(b.getContext());
+        full.setText(Lang.t("เติมจนเต็มถัง", "Filled to full"));
+        full.setChecked(old != null && old.full);
+        if (fuel) form.addView(full);
+        EditText note = field(form, Lang.t("รายละเอียด / ร้าน", "Details / shop"), old == null ? "" : old.note, InputType.TYPE_CLASS_TEXT);
+        note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+        b.setTitle(fuel ? Lang.t("เติมน้ำมัน", "Fuel") : Lang.t("ซ่อมบำรุง", "Service"))
+                .setView(scroll).setNegativeButton(Lang.t("ยกเลิก", "Cancel"), null)
+                .setPositiveButton(Lang.t("บันทึก", "Save"), null);
+        if (old != null) b.setNeutralButton(Lang.t("ลบ", "Delete"), null);
+        AlertDialog dialog = b.show();
+        if (old != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
+                new AlertDialog.Builder(b.getContext()).setMessage(Lang.t("ลบรายการนี้?", "Delete this record?"))
+                    .setNegativeButton(Lang.t("ยกเลิก", "Cancel"), null)
+                    .setPositiveButton(Lang.t("ลบ", "Delete"), (d, n) -> { changeRecord(old, null); dialog.dismiss(); }).show());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            try {
+                LocalDate day = LocalDate.parse(dateButton.getText());
+                if (day.isAfter(LocalDate.now())) throw new IllegalArgumentException();
+                Ledger.Entry e = new Ledger.Entry(day, Integer.parseInt(km.getText().toString()),
+                        Ledger.amount(cost.getText().toString(), 2),
+                        fuel ? Math.toIntExact(Ledger.amount(litres.getText().toString(), 3)) : 0,
+                        full.isChecked(), note.getText().toString().trim());
+                changeRecord(old, e);
+                dialog.dismiss();
+            } catch (IllegalArgumentException | ArithmeticException bad) {
+                say(Lang.t("ตรวจวันที่ เลขไมล์ตามลำดับ และจำนวนที่กรอก", "Check date, odometer order and amounts"));
+            }
+        });
+    }
+
     private void carePage(LinearLayout sheet) {
         LinearLayout head = header(sheet, Lang.t("ดูแลรถ", "Car care"));
         LinearLayout miles = box(false);
@@ -1097,6 +1284,8 @@ public class MainActivity extends Activity {
                 v -> askNumber(Lang.t("เลขไมล์ตอนนี้ (กม.)", "Current odometer (km)"), odo(), this::setOdo)), size(-2, 60, 0));
         gap(miles, 20);
         head.addView(miles, 1, size(-2, -2, 0));
+        head.addView(pill(Lang.t("น้ำมัน / ค่าซ่อม", "Fuel / service"), look.accent, look.onAccent,
+                v -> go(EXPENSES)), 1, size(225, 60, 0));
 
         selected = Math.max(0, Math.min(selected, care.items.size() - 1));
         LinearLayout body = box(false);

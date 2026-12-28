@@ -14,7 +14,7 @@ function Step($name, $exe, [string[]]$argv) {
 }
 Step 'resources' "$bt\aapt2.exe" @('compile', '--dir', "$src\res", '-o', "$out\res.zip")
 # The app compares these with GitHub releases (tag = v + name), so both must grow with time. UTC, for builds in any time zone.
-$now = (Get-Date).ToUniversalTime(); $name = $now.ToString('yyyy.MM.dd.HHmm')
+$now = (Get-Date).ToUniversalTime(); $name = $now.ToString('yyyy.MM.dd.HHmm', [cultureinfo]::InvariantCulture) # Not the Thai calendar: 2569 would hide every later update.
 $code = [string][int][math]::Floor(($now - [datetime]'2020-01-01').TotalMinutes)
 $link = @('link', '-I', $jar, '--manifest', "$src\AndroidManifest.xml", '--java', "$out\gen",
     '--min-sdk-version', '30', '--target-sdk-version', '34',

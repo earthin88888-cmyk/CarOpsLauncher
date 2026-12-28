@@ -13,7 +13,7 @@ final class Look {
 
     final float u;
     final boolean dark;
-    final int ink, dim, accent, onAccent, soft, warn, sheet, line, edge, edge2, ring, glow;
+    final int ink, dim, accent, onAccent, soft, warn, sheet, line, edge, edge2, ring, glow, shade, veil;
     private final int glassRgb;
     int glassLevel;
 
@@ -33,6 +33,8 @@ final class Look {
         edge2 = dark ? 0x14FFFFFF : 0x66FFFFFF;
         ring = dark ? 0xFF24292E : 0xFFC3CED7;
         glow = dark ? 0xFF166471 : 0xFF58B4F5;
+        shade = dark ? 0xB3000000 : 0xCCFFFFFF; // Around text that lies straight on a picture.
+        veil = dark ? 0x7A080C12 : 0x8CFFFFFF;
         glassRgb = dark ? 0x112431 : 0xFFFFFF;
     }
 

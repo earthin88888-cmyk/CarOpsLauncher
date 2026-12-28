@@ -20,6 +20,42 @@ Road tax, insurance, engine oil, air filter, tyres, or anything you add. Each it
 
 Enter your odometer once. CarOps adds the distance you drive from GPS while its home screen is showing. It does not count while another app fills the screen, so correct the number now and then. On cars that share their trip meter (see below) it follows the car instead and misses nothing.
 
+## Your own car on the road
+
+![A car driving along a road in the evening and following a bend](docs/road.gif)
+
+The My road theme shows your car from behind, on a road that follows your real drive.
+
+- It moves with your speed and stops when you stop.
+- It bends with the steering wheel on cars that share the angle (see car data below), and with your GPS heading on the others.
+- It is dry, wet, rainy, stormy or foggy like the weather outside, and the sun and light follow the clock.
+- Choose one of five cars and five colours, and the night sky.
+
+Set the movement to full, gentle or off.
+
+## Seven layouts, for either side of the car
+
+![Seven themes, each with the map, speed and music in a different place](docs/themes.gif)
+
+Give the map most of the screen, put a big clock over a live sky, or keep it minimal. Pick one of four speedometers, or let the theme choose.
+
+![The first-start question about the steering wheel, then the home screen for each side](docs/side.gif)
+
+CarOps asks which side your steering wheel is on when you first open it, and keeps the controls within reach. Change it later in Settings > Look.
+
+## Two apps side by side
+
+![Dragging the slider to resize the two apps, then swapping sides](docs/split.gif)
+
+Keep the map open next to your music, or pair any two apps.
+
+- Drag the slider to size them. Each app can take 30 to 70% of the width.
+- Swap sides with one tap.
+- Save up to three pairs with their sizes, and open one with a tap.
+- Video apps pause above 5 km/h, if they accept the pause command. Music keeps playing.
+
+Open it from Shortcuts or Apps, or put a Split screen button on the app bar. It is new and has only been tested in an emulator so far, and some apps may not fit a narrow window. If one half stays empty, see [FAQ.md](FAQ.md#split-screen).
+
 ## Glass you can tune
 
 ![The glass opacity slider moving from clear to solid](docs/glass.gif)
@@ -36,20 +72,32 @@ Speed comes from GPS, so there is nothing to wire up. The number turns red above
 
 **Car data, on some Honda cars.** If the unit has the `com.spd.carinfo` service and a Raise CAN box for Honda, average fuel use and trip distance appear under the speed. Tap the dial to switch between trip A, trip B and the odometer. CarOps only reads this data and never sends anything to the car. The box does not send the total odometer, trip B or temperatures, so CarOps counts the first two itself. New, and not yet checked on a long drive.
 
+## A compass above your speed
+
+![The compass sliding from north to east and back while the car turns](docs/compass.gif)
+
+See which way you are heading without looking at the map. The compass slides as the car turns, and layouts with a small speedometer show a needle in the corner instead.
+
+It uses the GPS heading, so it starts once you drive faster than about 5 km/h and keeps the last heading, dimmed, while you are stopped. Turn it off in Settings > Look. It is new and has only been tested in an emulator so far.
+
 ## Light, dark, and your own background
 
-![Different backgrounds in light and dark mode](docs/themes.gif)
+![Different backgrounds in light and dark mode](docs/backgrounds.gif)
 
-Switch by hand or let it change with the time of day. Choose one of five backgrounds or use your own photo.
+Switch by hand or let it change with the time of day. Choose a moving background, a still one, or your own photo, with any layout.
+
+![The Minimal theme with the light line background and metal icons](docs/minimal.jpg)
+
+The metal icons were drawn for CarOps. If you prefer plain lines, switch in Settings > Look.
 
 ## Also on the screen
 
-- **The real Google Maps app**, or Waze, live inside the home screen. No API key.
+- **The real Google Maps app**, Waze or another map app, live inside the home screen. No API key.
 - **Music from any app**, such as Spotify or YouTube Music, with cover art, volume and mute.
-- **Your apps** in a bar you arrange yourself, with large buttons.
+- **Your apps** in a bar you arrange yourself, with large buttons. The map and music cards can use any app too.
 - **Weather** for where you are.
 - **Brightness, glass and car settings** one tap away in Shortcuts.
-- **Updates from GitHub**, offered only while parked. Skip one for 24 hours if it is a bad time.
+- **Updates from GitHub**, offered on their own only while parked, or whenever you open them from Shortcuts. Skip one for 24 hours if it is a bad time.
 - **English and Thai**, following the unit's language.
 
 ## Will it work on my screen?
@@ -75,6 +123,14 @@ Install CarOps on my car screen. Read https://raw.githubusercontent.com/homeloui
 It prepares the computer, remembers your original home screen, installs CarOps and checks the result. You park the car, turn on USB debugging on the unit, and answer its questions.
 
 To go back, ask the same assistant to restore the original home screen. If something is wrong later, [FAQ.md](FAQ.md) has a message you can paste.
+
+## Support: buy the developer a coffee
+
+<img src="docs/coffee-qr.png" width="240" alt="Thai QR payment code to buy the CarOps developer a coffee">
+
+Every feature of CarOps is free. If you like it, you can buy the developer a coffee: scan the code with your banking app and enter any amount.
+
+**This code works with Thai banking apps only.**
 
 ## Privacy
 

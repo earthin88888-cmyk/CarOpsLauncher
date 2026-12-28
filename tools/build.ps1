@@ -14,12 +14,11 @@ function Step($name, $exe, [string[]]$argv) {
 }
 Step 'resources' "$bt\aapt2.exe" @('compile', '--dir', "$src\res", '-o', "$out\res.zip")
 # The app compares these with GitHub releases (tag = v + name), so both must grow with time. UTC, for builds in any time zone.
-$now = (Get-Date).ToUniversalTime(); $name = $now.ToString('yyyy.MM.dd.HHmm')
+$now = (Get-Date).ToUniversalTime(); $name = $now.ToString('yyyy.MM.dd.HHmm', [cultureinfo]::InvariantCulture) # Not the Thai calendar: 2569 would hide every later update.
 $code = [string][int][math]::Floor(($now - [datetime]'2020-01-01').TotalMinutes)
 $link = @('link', '-I', $jar, '--manifest', "$src\AndroidManifest.xml", '--java', "$out\gen",
     '--min-sdk-version', '30', '--target-sdk-version', '34',
     '--version-code', $code, '--version-name', $name, '-o', "$out\base.apk")
-if (Test-Path "$src\assets") { $link += '-A', "$src\assets" }
 Step 'link' "$bt\aapt2.exe" ($link + "$out\res.zip")
 $java = @(Get-ChildItem "$src\java", "$out\gen" -Recurse -Filter *.java | ForEach-Object FullName)
 Step 'java' "$Jdk\bin\javac.exe" (@('-encoding', 'UTF-8', '-nowarn', '-source', '11', '-target', '11', '-classpath', $jar, '-d', "$out\classes") + $java)
@@ -27,7 +26,14 @@ $cls = @(Get-ChildItem "$out\classes" -Recurse -Filter *.class | ForEach-Object 
 Step 'dex' "$bt\d8.bat" (@('--release', '--min-api', '30', '--lib', $jar, '--output', "$out\dex") + $cls)
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::Open("$out\base.apk", 'Update')
-try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$out\dex\classes.dex", 'classes.dex') } finally { $zip.Dispose() }
+try {
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$out\dex\classes.dex", 'classes.dex')
+    # aapt2 on Windows writes folders inside assets with a backslash, which Android cannot open, so they are added here.
+    foreach ($f in Get-ChildItem "$src\assets" -Recurse -File) {
+        $level = if ($f.Extension -in '.webp', '.jpg') { 'NoCompression' } else { 'Optimal' }
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, 'assets/' + $f.FullName.Substring("$src\assets\".Length).Replace('\', '/'), $level)
+    }
+} finally { $zip.Dispose() }
 Step 'align' "$bt\zipalign.exe" @('-f', '4', "$out\base.apk", "$out\aligned.apk")
 # Keep this key: Android only accepts updates signed with the same one.
 $ks = "$keys\alpha-home.jks"

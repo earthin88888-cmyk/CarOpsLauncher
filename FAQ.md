@@ -73,13 +73,31 @@ Press Home. If it happens again, read the crash log with the command above, swit
 2. Check that Google Maps is installed on the unit. If the card shows "Open map", close Maps from the recent apps screen, then tap that button.
 3. Check Settings > Map and weather > Show map in the card (ตั้งค่า > แผนที่และอากาศ > แสดงแผนที่ในการ์ด). If it says window mode is off on this unit, `enable_freeform_support` is not `1`: set it as in AI-INSTALL.md step 4. If the card is still empty, ask the person to restart the unit the way they normally do.
 
+### The map lies in the wrong place after changing the theme
+
+CarOps can only move a map window that it opened itself. Restart the unit, and CarOps opens the map in the right place.
+
 ### I closed the map with X
 
 Tap the left card, where it says Google Maps. The map opens in the card again.
 
 ### I want Waze instead
 
-Settings > Map and weather > Map app (ตั้งค่า > แผนที่และอากาศ > แอปแผนที่). Waze must be installed.
+Settings > Choose apps > Map (ตั้งค่า > เลือกแอป > แผนที่), then tap Waze or any other map app. It must be installed.
+
+## Split screen
+
+### How do I open two apps side by side?
+
+Tap Shortcuts > Split screen (ทางลัด > แบ่งจอ), or Apps > Split screen. To keep a button on the app bar, use Settings > Choose apps and pick Split screen (แบ่งจอ). The slider in the bottom bar sizes the two apps. It needs the same window mode as the map card.
+
+### One half stays empty, or an app is in the wrong place
+
+CarOps can only move windows that it opened itself. Close that app in the recent apps screen, then tap the empty half. Some apps do not work well in a narrow window.
+
+### The video keeps pausing
+
+Split screen pauses video apps above 5 km/h.
 
 ## Speed and weather
 
@@ -88,6 +106,14 @@ Settings > Map and weather > Map app (ตั้งค่า > แผนที่
 1. Speed comes from GPS. Under a roof or in a car park it does not work, and after starting it can take a few minutes with open sky.
 2. Check Settings > System > Location (ตั้งค่า > ระบบ > ตำแหน่ง) says Allowed, and that location is on in the unit's own settings.
 3. If Google Maps cannot find the car either, the problem is the GPS signal or antenna, not CarOps.
+
+### The compass is missing, faded or wrong
+
+- It uses the GPS heading, not a magnetic sensor. After starting, it appears once the car goes faster than about 5 km/h.
+- Faded means the car is standing still, or GPS is lost, and it shows the last known heading.
+- If you drove while another app filled the screen and come back while stopped, it waits until the car moves again.
+- It can point the opposite way for a moment while you reverse.
+- To turn it on or off: Settings > Look > Compass (ตั้งค่า > หน้าตา > เข็มทิศ).
 
 ### The speed differs from the dashboard
 
@@ -129,7 +155,9 @@ Brightness needs permission: `adb shell appops set io.github.homelouis.carops WR
 
 ### No update appears
 
-- The update page only shows while parked: before the car first moves, or after it has stood still for about 3 minutes.
+- To update at any time: Shortcuts > New version (ทางลัด > มีเวอร์ชันใหม่), or Settings > System > Update (ตั้งค่า > ระบบ > อัปเดต). Versions 2026.12.28.1410 and older have to be parked first.
+- By itself the update page only shows while parked: before the car first moves, or after it has stood still for about 3 minutes. Without GPS, as in a garage, it takes about 10 minutes.
+- Version 2026.12.28.0925 and older can say they could not check even with internet, because GitHub limits how often one internet connection may ask. Wait an hour and tap Check for updates once, or use a phone hotspot. Later versions do not have this limit.
 - "Skip for now" (ข้ามไปก่อน) hides that version for 24 hours.
 - To check now: Settings > System > Check for updates (ตั้งค่า > ระบบ > ตรวจอัปเดต). Wait a few seconds. It answers if you have the latest version or if there is no internet.
 
@@ -149,7 +177,7 @@ No. They are lost only if CarOps is uninstalled.
 
 ### Change the apps in the bar
 
-Settings > App bar (ตั้งค่า > แถบแอป): tap a slot, then the app.
+Settings > Choose apps (ตั้งค่า > เลือกแอป): tap a slot, then the app. The map and music cards are at the end of the same row. Or press and hold an app in the list of all apps and choose where it goes.
 
 ### The language is wrong
 
@@ -158,6 +186,24 @@ CarOps follows the unit's language: Thai when it is Thai, English for everything
 ### Where are the car's own settings?
 
 Shortcuts > Car settings (ทางลัด > ตั้งค่ารถ).
+
+### Change the theme, the car or the background
+
+Settings > Theme, Car and road, or Background (ตั้งค่า > ธีม, รถและถนน, พื้นหลัง). Any background works with any theme.
+
+### My steering wheel is on the left
+
+Settings > Look > Steering wheel (ตั้งค่า > หน้าตา > พวงมาลัยอยู่ฝั่ง). The whole screen mirrors, so the controls are on your side and the map is on the other, and the road shows traffic on the right. A new install asks this once. After an update from an older version it stays on the right until you change it.
+
+### The moving background is slow, hot or distracting
+
+Settings > Theme > Moving background (ตั้งค่า > ธีม > พื้นหลังเคลื่อนไหว): choose Gentle or Off. CarOps also draws fewer pixels by itself when the unit cannot keep up. If the unit cannot show it at all, CarOps falls back to a plain background; choosing a moving one again makes it try again.
+
+### The road bends the wrong way, or not at all
+
+In version 2026.12.28.0925 and older, the road stayed straight on Hondas that share the steering angle. Update CarOps.
+
+Only some cars share the steering angle, and which way counts up differs. CarOps compares it with GPS in real corners and corrects itself after a few turns. Without the angle, the road bends from GPS, so only while driving.
 
 ## Other questions
 

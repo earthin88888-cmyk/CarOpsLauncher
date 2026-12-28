@@ -15,26 +15,30 @@ import android.os.RemoteException;
 import android.provider.Settings;
 
 /**
- * Trip and fuel figures from the unit's own CAN bus service. It only ever reads. On units without that service nothing happens.
+ * Trip, fuel and steering wheel figures from the unit's own CAN bus service. It only ever reads. On units without that service nothing happens.
  * The service has no public library, so its calls are written out by hand: the numbers are its transaction codes.
  */
 final class CarData implements ServiceConnection {
     private static final String SERVICE = "com.spd.carinfo.ICarInfoAidlInterface", CALLBACK = "com.spd.carinfo.ICarInfoAidlCallback";
-    private static final String[] GROUPS = {"Instruments"};
-    private static final int REGISTER = 1, UNREGISTER = 2, GET_BUNDLE = 12, ON_BUNDLE = 4;
-    private static final int AVERAGE = 100003, TRIP_A = 100150;
+    private static final String[] GROUPS = {"Instruments", "ReverseAndAVM"};
+    private static final int REGISTER = 1, UNREGISTER = 2, GET_BUNDLE = 12, ON_FLOAT = 2, ON_BUNDLE = 4;
+    private static final int AVERAGE = 100003, TRIP_A = 100150, WHEEL = 140057;
     /** Other CAN boxes number their units differently, so only the family checked on a real car is used. */
     private static final int RAISE_HONDA = 0x0103;
     private static final long FORGET_MS = 14 * 86_400_000L;
 
     private final Context context;
     private final SharedPreferences prefs;
-    private final Runnable changed;
+    private final Runnable changed, turned;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private IBinder service;
     private boolean bound;
     /** Trip A in km and its average in km/l. Below zero means unknown. */
     float trip = -1, average = -1;
+    /** The service sends the wheel as a share of this many degrees, from -1 to 1. */
+    private static final float WHEEL_DEGREES = 540;
+    /** Steering wheel angle in degrees, about twice a second while it turns. NaN until it has been turned. */
+    volatile float wheel = Float.NaN;
 
     private final Binder callback = new Binder() {
         @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) throws RemoteException {
@@ -45,15 +49,23 @@ final class CarData implements ServiceConnection {
                 Bundle b = Bundle.CREATOR.createFromParcel(in);
                 handler.post(() -> { if (service != null && take(id, b)) changed.run(); });
             }
+            if (code == ON_FLOAT && id == WHEEL) {
+                float a = in.readFloat();
+                if (Math.abs(a) <= 1) {
+                    wheel = a * WHEEL_DEGREES;
+                    handler.post(turned);
+                }
+            }
             if (out != null) out.writeNoException();
             return true;
         }
     };
 
-    CarData(Context context, SharedPreferences prefs, Runnable changed) {
+    CarData(Context context, SharedPreferences prefs, Runnable changed, Runnable turned) {
         this.context = context;
         this.prefs = prefs;
         this.changed = changed;
+        this.turned = turned;
     }
 
     void start() {
@@ -68,6 +80,7 @@ final class CarData implements ServiceConnection {
         if (!bound) return;
         if (service != null) call(UNREGISTER, 0);
         service = null;
+        wheel = Float.NaN;
         bound = false;
         context.unbindService(this);
     }
@@ -88,6 +101,7 @@ final class CarData implements ServiceConnection {
     @Override public void onServiceDisconnected(ComponentName n) {
         service = null;
         trip = average = -1;
+        wheel = Float.NaN;
         changed.run();
     }
 

@@ -13,6 +13,7 @@ if ($last.Trim() -eq $notes) { Stop-With 'release-notes.md ยังเป็น
 if ($LASTEXITCODE) { exit 1 }
 $info = "$(Invoke-Native "$Sdk\build-tools\34.0.0\aapt2.exe" @('dump', 'badging', $Apk))"
 if ($info -notmatch "versionName='([\d.]+)'") { Stop-With 'อ่านเลขเวอร์ชันไม่ได้' }
+if (-not $Matches[1].StartsWith("$([DateTime]::UtcNow.Year).")) { Stop-With "เลขเวอร์ชันผิดปี: $($Matches[1])" }
 $tag = "v$($Matches[1])"
 $o = Invoke-Native 'git' @('push', 'origin', 'HEAD'); if ($script:Code) { Stop-With "push ไม่สำเร็จ: $o" }
 $sha = "$(Invoke-Native 'git' @('rev-parse', 'HEAD'))".Trim()

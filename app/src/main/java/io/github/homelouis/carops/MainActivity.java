@@ -550,7 +550,7 @@ public class MainActivity extends Activity {
             if (b.part.equals("weather") && !prefs.getBoolean("wx", true)) continue;
             float w = b.w * kx, h = b.h * ky;
             View v = b.part.equals("map") ? mapCard() : b.part.equals("gauge") ? gaugeCard(h, b.bare) : b.part.equals("clock") ? clockCard(w, h, b.bare, theme.has("weather"))
-                    : b.part.equals("weather") ? weatherCard() : b.part.equals("music") ? b.bare ? musicLine() : musicCard(w, h) : dock(h > 130 ? 2 : 1, b.bare);
+                    : b.part.equals("weather") ? weatherCard() : b.part.equals("music") ? b.bare ? h > 150 ? musicStage() : musicLine() : musicCard(w, h) : dock(h > 130 ? 2 : 1, b.bare);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(w), px(h));
             lp.leftMargin = px(b.x * kx);
             lp.topMargin = px(b.y * ky);
@@ -651,7 +651,8 @@ public class MainActivity extends Activity {
             card.setPadding(px(20), px(height > 300 ? 16 : 10), px(20), px(height > 300 ? 16 : 6));
             backdrop.applyGlass(card, 30, 0);
         }
-        gauge = new GaugeView(this, look, bare);
+        String dial = prefs.getString("dial", AUTO);
+        gauge = new GaugeView(this, look, bare, dial.equals(AUTO) ? Theme.of(prefs.getString("theme", "now")).dial() : dial);
         gauge.setOnClickListener(v -> {
             if (car.trip < 0) return;
             prefs.edit().putInt("meter", (prefs.getInt("meter", 0) + 1) % 3).apply();
@@ -664,7 +665,7 @@ public class MainActivity extends Activity {
             int[] a = new int[2], o = new int[2];
             v.getLocationInWindow(a);
             backdrop.getLocationInWindow(o);
-            float x = a[0] - o[0] + v.getWidth() / 2f, y = a[1] - o[1] + v.getHeight() * 170 / 292f;
+            float x = a[0] - o[0] + v.getWidth() / 2f, y = a[1] - o[1] + v.getHeight() * ((GaugeView) v).middle();
             backdrop.setCentre(x, y);
             scene.dialX = 640 - 640 * root.getWidth() / look.u / 1250 + x / look.u;
             scene.dialY = 750 - (root.getHeight() - y) / look.u;
@@ -776,6 +777,37 @@ public class MainActivity extends Activity {
         gap(vol, 8);
         vol.addView(round(R.drawable.ic_plus, Lang.t("เพิ่มเสียง", "Volume up"), 64, 32, 0x29FFFFFF, 0xFFFFFFFF, v -> changeVolume(AudioManager.ADJUST_RAISE)), size(64, 64, 0));
         return vol;
+    }
+
+    /** Song, progress, buttons and volume in the open, for the theme with the sound wave above them. */
+    private View musicStage() {
+        playInk = look.onAccent;
+        LinearLayout l = box(true);
+        l.setGravity(Gravity.BOTTOM);
+        LinearLayout words = box(true);
+        words.setOnClickListener(v -> openPlayer());
+        song = text("", 30, look.ink, true);
+        artist = text("", 20, look.ink, false);
+        for (TextView t : new TextView[]{song, artist}) { t.setGravity(Gravity.CENTER); t.setShadowLayer(px(14), 0, px(2), look.shade); words.addView(t, size(-1, -2, 0)); }
+        l.addView(words, size(-1, -2, 0));
+        gap(l, 10);
+        songBar = new Bar(look.line, look.accent);
+        l.addView(songBar, size(-1, 6, 0));
+        gap(l, 12);
+        LinearLayout keys = box(false);
+        keys.setGravity(Gravity.CENTER_VERTICAL);
+        keys.addView(round(R.drawable.ic_minus, Lang.t("ลดเสียง", "Volume down"), 66, 32, look.veil, look.ink, v -> changeVolume(AudioManager.ADJUST_LOWER)), size(66, 66, 0));
+        keys.addView(new Space(this), size(0, 1, 1));
+        keys.addView(round(R.drawable.ic_prev, Lang.t("เพลงก่อนหน้า", "Previous track"), 74, 38, look.veil, look.ink, v -> control(-1)), size(74, 74, 0));
+        gap(keys, 18);
+        play = round(R.drawable.ic_play, Lang.t("เล่นหรือหยุด", "Play or pause"), 84, 42, look.accent, look.onAccent, v -> control(0));
+        keys.addView(play, size(84, 84, 0));
+        gap(keys, 18);
+        keys.addView(round(R.drawable.ic_next, Lang.t("เพลงถัดไป", "Next track"), 74, 38, look.veil, look.ink, v -> control(1)), size(74, 74, 0));
+        keys.addView(new Space(this), size(0, 1, 1));
+        keys.addView(round(R.drawable.ic_plus, Lang.t("เพิ่มเสียง", "Volume up"), 66, 32, look.veil, look.ink, v -> changeVolume(AudioManager.ADJUST_RAISE)), size(66, 66, 0));
+        l.addView(keys, size(-1, -2, 0));
+        return l;
     }
 
     /** Song and buttons in one line, straight on the background. */
@@ -928,6 +960,7 @@ public class MainActivity extends Activity {
                 c.addView(scroll(looks), size(-1, 0, 1));
                 c = looks;
                 row(c, Lang.t("ไอคอน", "Icons"), Lang.t("โลหะเรียบ หรือลายเส้น", "Smooth metal, or lines"), iconChoice(), -2, 66);
+                row(c, Lang.t("หน้าปัดความเร็ว", "Speedometer"), Lang.t("ธีมถนนกับโล่งใช้ตัวเลขล้วน", "Not in My road or Minimal"), segments("dial", AUTO, false, AUTO, Lang.t("ตามธีม", "By theme"), "ticks", Lang.t("ขีด", "Marks"), "metal", Lang.t("โลหะ", "Metal"), "glow", Lang.t("วงแสง", "Ring"), "line", Lang.t("เส้นแสง", "Line")), -2, 66);
                 row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "auto", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
                 row(c, Lang.t("ความสว่างหน้าจอ", "Screen brightness"), canBright() ? Lang.t("ปรับความสว่างของจอรถ", "Adjusts the car screen") : Lang.t("ต้องเปิดสิทธิ์ก่อน แตะแถบเพื่อเปิด", "Needs permission. Tap the slider to allow"), brightness(), 440, 56);
                 row(c, Lang.t("ความทึบของกระจก", "Glass opacity"), Lang.t("ทึบขึ้นจะอ่านง่ายตอนแดดแรง", "Higher is easier to read in bright sun"), glassSlider(), 440, 56);

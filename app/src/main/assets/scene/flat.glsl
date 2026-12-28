@@ -28,13 +28,24 @@ vec3 terrain(){
  float y=q.y+120.-sin(q.x*.0052+t*.12+q.y*.0056)*62.-sin(q.x*.012-t*.08+q.y*.0103)*24.,i=floor(y/30.+.5),w=fwidth(y);
  float line=1.-smoothstep(.9,.9+w*1.3,abs(y-i*30.)),big=1.-step(.5,abs(mod(i,5.)));
  return mix(c,dark?vec3(.38,.77,.89):vec3(0.,.38,.51),line*mix(.22,.62,big));}
+// Aluminium fins on the floor of a studio, lit from behind. share: how much sound there is.
+float lift(float i){float s=sin(i*.31+t*1.6)*.5+sin(i*.13-t*1.05)*.3+sin(i*.83+t*3.1)*.2;return pow(.5+.5*s,1.7)*(.80+.20*pow(.5+.5*sin(t*5.6+i*.05),4.));}
+vec4 fin(vec2 p,float soft){            // p.y: height above the floor. Colour and cover.
+ float i=floor(p.x/19.),v=lift(i),h=12.+share*v*262.,x=mod(p.x,19.)-9.5,n=clamp(x/5.5,-1.,1.);
+ vec2 d=abs(vec2(x,p.y-h*.5))-vec2(0.,h*.5-5.5);float cover=1.-smoothstep(5.5-soft,5.5+soft,length(max(d,0.)));
+ float m=texture(b,vec2(i*.137+n*.02,p.y/900.+i*.31)).r,back=exp(-abs(p.x-663.)/330.);
+ float shine=exp(-pow((n-sin(t*.5+i*.16)*.7)*2.2,2.)),rim=pow(abs(n),4.);
+ vec3 k=dark?vec3(.055,.065,.08)+vec3(.62,.67,.73)*(m*.35+.65)*(shine*(.30+.75*v*share)+rim*(.18+back*.7))*(.40+.60*p.y/h):vec3(.30,.33,.37)*(.75+m*.3)+vec3(.55)*shine*(.35+.4*v*share)+rim*.12;
+ float tip=smoothstep(h-15.,h-2.,p.y)*share*(.25+.75*v);
+ return vec4(mix(k,dark?vec3(.36,.74,1.):vec3(0.,.45,.86),tip),cover);}
 vec3 bars(){
- vec3 c=dark?mix(vec3(.047,.094,.133),vec3(.035,.047,.063),(q.x/1250.+q.y/750.)*.5):mix(vec3(.953,.976,.996),vec3(.81,.886,.95),(q.x/1250.+q.y/750.)*.5);
- float i=floor(q.x/15.),v=abs(sin(i*.33+t*1.5)*.5+sin(i*.13-t*1.05)*.5),h=60.+v*280.;
- vec2 d=abs(vec2(mod(q.x,15.)-3.5,q.y-375.))-vec2(0.,h);float r=length(max(d,0.));
- float in1=1.-smoothstep(3.,4.2,r);
- float up=1.-.55*abs(q.y-375.)/h;
- return mix(c,dark?mix(vec3(.10,.36,.78),vec3(.30,.78,.95),v):vec3(0.,.41,.76),in1*up*(dark?.25+v*.55:.16+v*.42));}
+ const float floorY=389.;
+ float hz=dark?.662:.681;vec3 c=texture(a,(q-vec2(-143.,floorY-hz*953.))/vec2(1600.,953.)).rgb;
+ if(dark)c*=.62+.38*smoothstep(0.,1.,share);
+ float up=floorY-q.y;
+ if(up>-1.){vec4 f=fin(vec2(q.x,up),.7);c=mix(c,f.rgb,f.a);}
+ else{float dn=-up;vec4 f=fin(vec2(q.x,dn),1.+dn*.05);c=mix(c,f.rgb,f.a*(dark?.42:.26)*exp(-dn/75.));}
+ return c;}
 vec3 glow(){
  float s=t*.16;vec3 tex=texture(a,fit(vec2(sin(s)*70.,cos(s*.7)*35.),1.18)).rgb;
  vec3 c=dark?tex:mix(vec3(.93,.955,.975),1.-(1.-tex)*.25,.35);

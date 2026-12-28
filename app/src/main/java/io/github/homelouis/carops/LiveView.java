@@ -32,6 +32,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     static final String WHOLE = "#version 300 es\nin vec2 p;uniform vec4 v;out vec2 q;void main(){q=v.xy+vec2(p.x*.5+.5,.5-p.y*.5)*v.zw;gl_Position=vec4(p,0,1);}";
     private static final int[] WIDTHS = {1500, 1250, 1000, 800, 640}; // Pixels drawn across; the screen's own hardware enlarges it.
     private static final int SHOT = 480;
+    private static final float QUIET = .13f;
 
     /** What the driver chose and what the car does now. The screen thread writes it, the drawing thread reads it. */
     static final class State {
@@ -62,6 +63,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     private double t;
     private final float[] skies = new float[6];
     private boolean firstSky = true;
+    private float sound = QUIET; // How high the fins stand, 0 to 1.
     private volatile boolean busy = true, loaded;
     private volatile long shotDue;
     private String shotOf = "";
@@ -174,7 +176,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         if (!ok) { GLES30.glClearColor(.04f, .06f, .09f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
         boolean done = ok && gl.idle();
         if (done && !loaded) { loaded = true; measured = 0; }
-        boolean moves = !still && (!state.scene.equals("road") && (!state.scene.equals("bars") || state.playing) || road.moving());
+        boolean moves = !still && (!state.scene.equals("road") && (!state.scene.equals("bars") || state.playing || sound > QUIET + .01f) || road.moving());
         busy = !done || moves;
         String what = state.scene + state.car + state.colour + state.air + state.night + state.dark + state.code + Math.round(state.hour * 4);
         if (ok && (done || SystemClock.uptimeMillis() > shotDue + 6000) && (shotOf.isEmpty() || SystemClock.uptimeMillis() >= shotDue) && !what.equals(shotOf)) {
@@ -200,7 +202,8 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
 
     private void step(float dt, boolean still) {
         State s = state;
-        t += dt;
+        sound = still ? .7f : sound + ((s.playing ? 1 : QUIET) - sound) * (1 - (float) Math.exp(-dt * 2.5f));
+        t += s.scene.equals("bars") ? dt * Math.max(0, (sound - QUIET - .01f) / (1 - QUIET)) : dt; // The wave comes to rest with the music.
         road.hour = s.hour;
         road.air = s.air;
         road.night = s.night;
@@ -237,6 +240,11 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
             night = goal == 0 ? 1 : 0;
         } else if (scene.equals("terrain")) { if ((a = gl.picture("map-terrain.webp", Gl.CLAMP, Gl.CLAMP)) == null) return false; }
         else if (scene.equals("glow")) { if ((a = gl.picture("minimal-glow.webp", Gl.CLAMP, Gl.CLAMP)) == null) return false; }
+        else if (scene.equals("bars")) {
+            a = gl.picture(state.dark ? "wave-room-dark.webp" : "wave-room-light.webp", Gl.CLAMP, Gl.CLAMP);
+            b = gl.picture("wave-metal.webp", Gl.MIRROR, Gl.MIRROR);
+            if (a == null || b == null) return false;
+        }
         GLES30.glDisable(GLES30.GL_BLEND);
         GLES30.glUseProgram(flat.id);
         Gl.bind(3, c2);
@@ -254,7 +262,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         GLES30.glUniform1f(flat.at("cloud"), c1 == null || c2 == null ? 0 : night > 0 ? .25f : rain > 0 ? .35f : state.code == 0 ? .5f : 1);
         GLES30.glUniform1f(flat.at("rain"), rain);
         GLES30.glUniform1f(flat.at("night"), night);
-        GLES30.glUniform1f(flat.at("share"), state.share);
+        GLES30.glUniform1f(flat.at("share"), scene.equals("bars") ? sound : state.share);
         GLES30.glUniform2f(flat.at("dial"), state.dialX, state.dialY);
         GLES30.glUniform1i(flat.at("dark"), state.dark ? 1 : 0);
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);

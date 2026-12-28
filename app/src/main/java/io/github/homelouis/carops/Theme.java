@@ -32,7 +32,7 @@ final class Theme {
             new Theme("map", "terrain", Lang.t("แผนที่นำ", "Map first"), "map 28 8 780 664,gauge 828 8 394 236,music 828 264 394 218,dock 828 502 394 170"),
             new Theme("sky", "sky", Lang.t("ฟ้าตามจริง", "Real sky"), "map 812 8 410 664,gauge 28 322 376 230,music 424 322 368 230,dock 28 572 764 100,~clock 52 14 700 300"),
             new Theme("dial", "rings", Lang.t("หน้าปัดกลาง", "Centre dial"), "map 28 8 330 664,gauge 378 8 494 544,clock 892 8 330 150,weather 892 178 330 120,music 892 318 330 234,dock 378 572 844 100"),
-            new Theme("music", "bars", Lang.t("เพลงนำ", "Music first"), "music 28 8 560 544,map 608 8 340 544,gauge 968 8 254 262,clock 968 290 254 262,dock 28 572 1194 100"),
+            new Theme("music", "bars", Lang.t("เพลงนำ", "Music first"), "map 28 8 330 544,~music 392 348 542 204,gauge 968 8 254 262,clock 968 290 254 262,dock 28 572 1194 100"),
             new Theme("minimal", "glow", Lang.t("โล่ง", "Minimal"), "map 722 8 500 664,~gauge 60 42 620 360,~music 60 432 620 110,~dock 28 572 674 100"),
             new Theme("now", "gauge", Lang.t("ดั้งเดิม", "Classic"), "map 28 8 330 664,clock 378 8 412 128,weather 810 8 412 128,gauge 378 156 420 396,music 818 156 404 396,dock 378 572 844 100")};
 
@@ -50,6 +50,9 @@ final class Theme {
         for (Theme t : ALL) if (t.id.equals(id)) return t;
         return ALL[ALL.length - 1];
     }
+
+    /** The speedometer that suits this theme. */
+    String dial() { return id.equals("dial") ? "metal" : id.equals("map") || id.equals("music") ? "glow" : id.equals("sky") ? "line" : "ticks"; }
 
     boolean has(String part) {
         for (Box b : boxes) if (b.part.equals(part)) return true;

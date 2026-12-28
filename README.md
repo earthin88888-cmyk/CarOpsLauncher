@@ -97,7 +97,7 @@ The metal icons were drawn for CarOps. If you prefer plain lines, switch in Sett
 - **Your apps** in a bar you arrange yourself, with large buttons. The map and music cards can use any app too.
 - **Weather** for where you are.
 - **Brightness, glass and car settings** one tap away in Shortcuts.
-- **Updates from GitHub**, offered only while parked. Skip one for 24 hours if it is a bad time.
+- **Updates from GitHub**, offered on their own only while parked, or whenever you open them from Shortcuts. Skip one for 24 hours if it is a bad time.
 - **English and Thai**, following the unit's language.
 
 ## Will it work on my screen?

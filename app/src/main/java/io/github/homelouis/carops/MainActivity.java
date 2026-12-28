@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
 
     // A newer release covers Home until it is installed or skipped for a day, but only while the car is parked.
     private Update update;
-    private boolean updateShown, checking, installing, askedAgain;
+    private boolean updateShown, checking, installing, askedAgain, openUpdate; // openUpdate: the driver opened the update page, so it need not wait until the car is parked.
     private long nextCheck, movedAt;
 
     private final BroadcastReceiver installs = new BroadcastReceiver() {
@@ -330,7 +330,8 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (page == SPLIT && picking >= 0 && splitApp(0) != null && splitApp(1) != null) pickFor(-1);
+        if (openUpdate) { openUpdate = false; build(); }
+        else if (page == SPLIT && picking >= 0 && splitApp(0) != null && splitApp(1) != null) pickFor(-1);
         else if (page != HOME || quick) go(HOME); // Home never exits.
     }
 
@@ -341,7 +342,8 @@ public class MainActivity extends Activity {
     // ---- Screens ----
 
     private void go(int to) {
-        boolean same = page == to && !quick;
+        boolean same = page == to && !quick && !openUpdate;
+        openUpdate = false;
         if (to != HOME || page == SPLIT) coverMap();
         if (page == SPLIT && to != SPLIT) mapFails = false; // That was about the two apps, not the map card.
         page = to;
@@ -443,7 +445,14 @@ public class MainActivity extends Activity {
         return drive.speed <= 5 && (movedAt == 0 || SystemClock.elapsedRealtime() - movedAt > (drive.speed >= 0 ? 180_000 : 600_000));
     }
 
-    private boolean mustUpdate() { return update != null && parked() && !skipped(); }
+    /** By itself the update page only covers the screen of a parked car. Opened by hand it shows at any time. */
+    private boolean mustUpdate() { return update != null && (openUpdate || parked() && !skipped()); }
+
+    private void showUpdate() {
+        openUpdate = true;
+        quick = false;
+        build();
+    }
 
     private boolean skipped() {
         long left = prefs.getLong("skipUntil", 0) - System.currentTimeMillis();
@@ -453,6 +462,7 @@ public class MainActivity extends Activity {
     /** Every hour, or in ten minutes when it fails, for example without internet. Goes on after one is found, for a still newer one. */
     private void checkUpdate(boolean asked) {
         if (installing || !asked && SystemClock.elapsedRealtime() < nextCheck) return;
+        if (asked && update != null) { showUpdate(); return; }
         if (asked) say(Lang.t("กำลังตรวจและโหลดอัปเดต รอสักครู่", "Checking for updates and downloading. One moment"));
         if (checking) { askedAgain |= asked; return; } // The answer of the check that is running is for this tap too.
         checking = true;
@@ -470,7 +480,10 @@ public class MainActivity extends Activity {
                 if (u != null && !installing) update = u;
                 boolean tell = askedAgain;
                 if (tell) prefs.edit().remove("skip").apply();
-                if (tell && update != null && !parked()) say(Lang.t("มีเวอร์ชันใหม่ จะขึ้นให้กดเมื่อจอดรถครบ 3 นาที", "New version found. It shows after 3 minutes parked"));
+                if (tell && update != null) {
+                    if (page == SETTINGS) openUpdate = true;
+                    else if (!parked()) say(Lang.t("อัปเดตพร้อมแล้ว กดได้ที่ ทางลัด", "The update is ready. Open it from Shortcuts")); // Went on to the map meanwhile: do not cover it.
+                }
                 else if (tell && update == null) say(fine ? Lang.t("ใช้เวอร์ชันล่าสุดอยู่แล้ว", "You have the latest version") : Lang.t("ตรวจอัปเดตไม่ได้ ลองใหม่ตอนมีเน็ต", "Could not check. Try again with internet"));
                 if (mustUpdate() != updateShown || updateShown && u != null) build();
             });
@@ -586,7 +599,7 @@ public class MainActivity extends Activity {
         sheet.addView(pill(installing ? Lang.t("กำลังติดตั้ง...", "Installing...") : Lang.t("อัปเดตเลย", "Update now"), look.accent, look.onAccent, v -> { if (!installing) installUpdate(); }), size(420, 76, 0));
         gap(sheet, 14);
         sheet.addView(pill(Lang.t("ข้ามไปก่อน", "Skip for now"), look.soft, look.ink, v -> {
-            installing = false;
+            installing = openUpdate = false;
             prefs.edit().putString("skip", update.version).putLong("skipUntil", System.currentTimeMillis() + SKIP_MS).apply();
             build();
         }), size(420, 64, 0));
@@ -999,6 +1012,10 @@ public class MainActivity extends Activity {
         head.addView(pill(Lang.t("ปิด", "Close"), look.soft, look.ink, v -> { quick = false; build(); }), size(-2, 52, 0));
         p.addView(head, size(-1, -2, 0));
         gap(p, 16);
+        if (update != null) {
+            p.addView(pill(Lang.t("มีเวอร์ชันใหม่ กดเพื่ออัปเดต", "New version. Tap to update"), look.accent, look.onAccent, v -> showUpdate()), size(-1, 60, 0));
+            gap(p, 16);
+        }
         p.addView(segments("mode", "auto", true, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), size(-1, 66, 0));
         gap(p, 16);
         p.addView(pill(Lang.t("เปลี่ยนธีม รถ และพื้นหลัง", "Change theme, car and background"), look.soft, look.ink, v -> { section = "theme"; go(SETTINGS); }), size(-1, 60, 0));
@@ -1372,7 +1389,7 @@ public class MainActivity extends Activity {
                 LinearLayout list = box(true);
                 c.addView(scroll(list), size(-1, 0, 1));
                 c = list;
-                row(c, Lang.t("เวอร์ชัน", "Version"), Update.current(this), pill(Lang.t("ตรวจอัปเดต", "Check for updates"), look.soft, look.ink, v -> checkUpdate(true)), -2, 64);
+                row(c, Lang.t("เวอร์ชัน", "Version"), Update.current(this) + (update == null ? "" : Lang.t(" มีเวอร์ชันใหม่ ", ", new: ") + update.version), pill(update == null ? Lang.t("ตรวจอัปเดต", "Check for updates") : Lang.t("อัปเดต", "Update"), update == null ? look.soft : look.accent, update == null ? look.ink : look.onAccent, v -> checkUpdate(true)), -2, 64);
                 row(c, Lang.t("ตำแหน่ง", "Location"), drive.allowed() ? Lang.t("เปิดสิทธิ์แล้ว", "Allowed") : Lang.t("ใช้กับความเร็วและอากาศ", "Used for speed and weather"), pill(drive.allowed() ? Lang.t("ดูสิทธิ์", "View") : Lang.t("เปิดสิทธิ์", "Allow"), look.soft, look.ink, v -> {
                     if (drive.allowed()) open(appDetails()); else askLocation();
                 }), -2, 64);

@@ -124,6 +124,14 @@ It prepares the computer, remembers your original home screen, installs CarOps a
 
 To go back, ask the same assistant to restore the original home screen. If something is wrong later, [FAQ.md](FAQ.md) has a message you can paste.
 
+## Support: buy the developer a coffee
+
+<img src="docs/coffee-qr.png" width="240" alt="Thai QR payment code to buy the CarOps developer a coffee">
+
+Every feature of CarOps is free. If you like it, you can buy the developer a coffee: scan the code with your banking app and enter any amount.
+
+**This code works with Thai banking apps only.**
+
 ## Privacy
 
 CarOps sends your approximate location to [Open-Meteo](https://open-meteo.com) for the weather, which you can turn off, and asks GitHub for updates. It collects no usage statistics.

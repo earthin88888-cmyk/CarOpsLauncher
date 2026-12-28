@@ -41,6 +41,12 @@ final class Road {
     private static final float[] LANES = {-3.5f, 3.5f, 0, -3.5f}, WARM = {1, .74f, .42f};
     private static final float CAR_X = 380, CAR_Y = 250, CAR_W = 520, CAR_H = 400;
 
+    /**
+     * How far the car's back moves between two neighbouring pictures of it, in the order of LiveView.CARS: nothing above the first line,
+     * all of it below the second. Lines and distance in pixels of a 780x600 picture, measured from the pictures.
+     */
+    private static final float[][] TURNED = {{150, 270, 12}, {-150, 270, 12.5f}, {110, 200, 16.5f}, {60, 300, 10}, {230, 400, 13.5f}};
+
     /** Something standing or driving beside us, drawn far to near. */
     private static final class Thing {
         final float z, a, seed;
@@ -161,8 +167,8 @@ final class Road {
 
     private Gl.Picture sky(int i) { return gl.picture(SKIES[i] + ".webp", Gl.MIRROR, Gl.CLAMP); }
 
-    /** False while the first pictures are still being read. */
-    boolean draw() {
+    /** The road and everything along it. False while the first pictures are still being read. */
+    boolean drawRoad() {
         int one = -1, two = -1;
         for (int i = 0; i < sky.length; i++) {
             if (sky[i] < .004f || sky(i) == null) continue;
@@ -207,6 +213,15 @@ final class Road {
         GLES30.glUniform1i(quad.at("a"), 0);
         GLES30.glUniform1i(quad.at("b"), 1);
         for (Thing o : things()) drawThing(o);
+        put(6, view[0], view[1], view[2], view[3], 0, 0, 0, 1);
+        return true;
+    }
+
+    /** The car and what lies in front of it. Apart from the road, so that it can be drawn with every pixel of the screen. */
+    void drawCar() {
+        Gl.Picture body = gl.picture(car + "-" + colour + ".webp", Gl.CLAMP, Gl.CLAMP), lights = gl.picture(car + "-lights.webp", Gl.CLAMP, Gl.CLAMP);
+        GLES30.glEnable(GLES30.GL_BLEND);
+        GLES30.glUseProgram(quad.id);
         if (body != null) drawCar(body, lights);
         if (sunUp * sunLow > .05f && sunY < 330) {
             float[][] flares = {{.55f, 34, .05f}, {.9f, 16, .09f}, {1.35f, 58, .035f}, {1.7f, 24, .06f}};
@@ -218,8 +233,6 @@ final class Road {
             GLES30.glUniform2f(quad.at("f"), (float) (t % 600), v);
             put(5, view[0], view[1], view[2], view[3], .62f * g, .72f * g, .85f * g, 1);
         }
-        put(6, view[0], view[1], view[2], view[3], 0, 0, 0, 1);
-        return true;
     }
 
     /** How far along the road the pattern that repeats every "step" metres has come. */
@@ -288,6 +301,8 @@ final class Road {
         Gl.bind(1, body);
         Gl.bind(0, body);
         GLES30.glUniform2f(quad.at("f"), n, at - n);
+        float[] turned = TURNED[Math.max(0, LiveView.CARS.indexOf(car))];
+        GLES30.glUniform3f(quad.at("k"), turned[0] / 600, turned[1] / 600, turned[2] / 780);
         float g = carGain * (colour.equals("white") ? 1 - .28f * in01(carGain - .9f) : 1) + flash * .7f, low = sunUp * sunLow * (colour.equals("white") ? .2f : .45f);
         put(3, x, y, CAR_W, CAR_H, tint[0] * g + low * sun[0], tint[1] * g + low * sun[1], tint[2] * g + low * sun[2], 1);
         if (lights == null || brake < .01f) return;

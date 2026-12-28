@@ -31,6 +31,8 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     static final List<String> CARS = List.of("civic", "suv", "pickup", "ev", "sport");
     static final String WHOLE = "#version 300 es\nin vec2 p;uniform vec4 v;out vec2 q;void main(){q=v.xy+vec2(p.x*.5+.5,.5-p.y*.5)*v.zw;gl_Position=vec4(p,0,1);}";
     private static final int[] WIDTHS = {1500, 1250, 1000, 800, 640}; // Pixels drawn across; the screen's own hardware enlarges it.
+    /** The car is drawn over the enlarged road with the screen's own pixels, unless the unit is so slow that it needs one of the last widths. */
+    private static final int FULL = 2048, SLOW = 3;
     private static final int SHOT = 480;
     private static final float QUIET = .13f;
 
@@ -52,13 +54,14 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     // Screen thread.
     private boolean showing;
     private int level = 1, tick;
+    private volatile int roadWide;
     private final Runnable slow = this::next;
 
     // Drawing thread.
     private Gl gl;
     private Road road;
     private Gl.Program flat;
-    private int wide, high, frames, skipped;
+    private int wide, high, frames, skipped, layer, layerStore, layerWide, layerHigh;
     private long last, measured;
     private double t;
     private final float[] skies = new float[6];
@@ -102,6 +105,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     void changed() {
         shotDue = SystemClock.uptimeMillis() + 2500;
         busy = true;
+        size();
         main.removeCallbacks(slow);
         Choreographer.getInstance().removeFrameCallback(this);
         if (showing) next();
@@ -132,7 +136,8 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
         float u = Math.min(w / 1250f, h / 696f);
-        int across = Math.min(w, WIDTHS[level]), down = Math.round(across * h / (float) w);
+        roadWide = Math.min(w, WIDTHS[level]);
+        int across = state.scene.equals("road") && level < SLOW ? Math.min(w, FULL) : roadWide, down = Math.round(across * h / (float) w);
         // The car stays between the cards, which are stretched to fill a wider screen.
         float vw = w / u, vh = h / u;
         queueEvent(() -> { view[0] = 640 - 640 * vw / 1250; view[1] = 750 - vh; view[2] = vw; view[3] = vh; });
@@ -146,6 +151,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         road = null;
         flat = null;
         loaded = false;
+        layer = layerStore = layerWide = 0; // They went with the old context.
         shotOf = "";
         gl = new Gl(getContext().getAssets(), worker, this::queueEvent);
         try {
@@ -175,7 +181,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         step(still ? 0 : Math.min(dt, .1f), still);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
         GLES30.glViewport(0, 0, wide, high);
-        boolean ok = paint();
+        boolean ok = state.scene.equals("road") && roadWide > 0 && roadWide < wide ? paintLayers() : paint();
         if (!ok) { GLES30.glClearColor(.04f, .06f, .09f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
         boolean done = ok && gl.idle();
         if (done && !loaded) { loaded = true; measured = 0; }
@@ -196,7 +202,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         float ms = measured / 1e6f / frames;
         frames = 0;
         measured = 0;
-        if (Log.isLoggable("CarOpsLive", Log.DEBUG)) Log.d("CarOpsLive", ms + " ms at " + wide + "x" + high);
+        if (Log.isLoggable("CarOpsLive", Log.DEBUG)) Log.d("CarOpsLive", ms + " ms at " + wide + "x" + high + ", road " + roadWide);
         if (ms > (state.motion.equals("full") ? 24 : 42) && ++skipped >= 2) {
             skipped = 0;
             main.post(() -> { if (level < WIDTHS.length - 1) { level++; size(); } });
@@ -218,13 +224,52 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         if (s.scene.equals("road")) road.step(still ? 5 : dt);
     }
 
-    private boolean paint() {
+    private void aim() {
         boolean turn = state.left && turns(state.scene);
         seen[0] = turn ? view[0] + view[2] : view[0];
         seen[1] = view[1];
         seen[2] = turn ? -view[2] : view[2];
         seen[3] = view[3];
-        return state.scene.equals("road") ? road.draw() : paintFlat();
+    }
+
+    private boolean paint() {
+        aim();
+        if (!state.scene.equals("road")) return paintFlat();
+        if (!road.drawRoad()) return false;
+        road.drawCar();
+        return true;
+    }
+
+    /** The road costs the most to draw, so it gets fewer pixels and is enlarged. The car on top gets all of them and stays sharp. */
+    private boolean paintLayers() {
+        int w = roadWide, h = Math.max(1, Math.round(w * high / (float) wide));
+        if (w != layerWide || h != layerHigh) {
+            if (layerWide > 0) {
+                GLES30.glDeleteFramebuffers(1, new int[]{layer}, 0);
+                GLES30.glDeleteRenderbuffers(1, new int[]{layerStore}, 0);
+            }
+            int[] made = new int[2];
+            GLES30.glGenFramebuffers(1, made, 0);
+            GLES30.glGenRenderbuffers(1, made, 1);
+            layer = made[0];
+            layerStore = made[1];
+            layerWide = w;
+            layerHigh = h;
+            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, layerStore);
+            GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_RGBA8, w, h);
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, layer);
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_RENDERBUFFER, layerStore);
+        }
+        aim();
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, layer);
+        GLES30.glViewport(0, 0, w, h);
+        boolean ok = road.drawRoad();
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
+        if (ok) GLES30.glBlitFramebuffer(0, 0, w, h, 0, 0, wide, high, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_LINEAR);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(0, 0, wide, high);
+        if (ok) road.drawCar();
+        return ok;
     }
 
     private boolean paintFlat() {

@@ -223,7 +223,7 @@ public class MainActivity extends Activity {
         audio = getSystemService(AudioManager.class);
         sessions = getSystemService(MediaSessionManager.class);
         care = new Care(prefs);
-        car = new CarData(this, prefs, this::showCar);
+        car = new CarData(this, prefs, this::showCar, () -> { if (started && look != null) feed(); });
         drive = new Drive(this, prefs, car, this::onSpeed);
         photo = BitmapFactory.decodeFile(photoFile().getPath());
         stage = new FrameLayout(this);
@@ -431,6 +431,7 @@ public class MainActivity extends Activity {
     // ---- Updates ----
 
     private void onSpeed() {
+        learnWheel();
         if (drive.speed > 5) movedAt = SystemClock.elapsedRealtime();
         if (look != null && mustUpdate() != updateShown) build();
         if (page == SPLIT && drive.speed > 5) stopVideo();
@@ -1594,14 +1595,18 @@ public class MainActivity extends Activity {
         float wheel = car.wheel, bend = Math.max(-.95f, Math.min(.95f, drive.bend / .012f));
         float seen = (float) (35 * Math.log((1 + bend) / (1 - bend))); // Undoes the tanh in Road.step().
         if (Float.isNaN(wheel)) return seen;
-        // Cars differ in which way counts up, so compare with GPS in real corners and remember the answer.
+        return Math.abs(wheel) < 8 ? 0 : wheel * prefs.getInt("wheelSign", 1);
+    }
+
+    /** Cars differ in which way counts up, so compare with GPS in real corners and remember the answer. */
+    private void learnWheel() {
+        float wheel = car.wheel;
         if (drive.speed > 12 && Math.abs(drive.bend) > .006f && Math.abs(wheel) > 25) wheelVotes += drive.bend * wheel > 0 ? 1 : -1;
         if (Math.abs(wheelVotes) >= 8) {
             int sign = wheelVotes > 0 ? 1 : -1;
             if (sign != prefs.getInt("wheelSign", 1)) prefs.edit().putInt("wheelSign", sign).apply();
             wheelVotes = 0;
         }
-        return Math.abs(wheel) < 8 ? 0 : wheel * prefs.getInt("wheelSign", 1);
     }
 
     /** A small picture from the app itself: backgrounds, cars and the album cover. */

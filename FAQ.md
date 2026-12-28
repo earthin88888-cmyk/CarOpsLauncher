@@ -200,6 +200,8 @@ Settings > Theme > Moving background (ตั้งค่า > ธีม > พื
 
 ### The road bends the wrong way, or not at all
 
+In version 2026.12.28.0925 and older, the road stayed straight on Hondas that share the steering angle. Update CarOps.
+
 Only some cars share the steering angle, and which way counts up differs. CarOps compares it with GPS in real corners and corrects itself after a few turns. Without the angle, the road bends from GPS, so only while driving.
 
 ## Other questions

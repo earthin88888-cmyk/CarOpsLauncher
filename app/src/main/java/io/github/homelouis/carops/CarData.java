@@ -29,13 +29,15 @@ final class CarData implements ServiceConnection {
 
     private final Context context;
     private final SharedPreferences prefs;
-    private final Runnable changed;
+    private final Runnable changed, turned;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private IBinder service;
     private boolean bound;
     /** Trip A in km and its average in km/l. Below zero means unknown. */
     float trip = -1, average = -1;
-    /** Steering wheel angle as the car sends it, about twice a second. NaN until it has been turned. */
+    /** The service sends the wheel as a share of this many degrees, from -1 to 1. */
+    private static final float WHEEL_DEGREES = 540;
+    /** Steering wheel angle in degrees, about twice a second while it turns. NaN until it has been turned. */
     volatile float wheel = Float.NaN;
 
     private final Binder callback = new Binder() {
@@ -49,17 +51,21 @@ final class CarData implements ServiceConnection {
             }
             if (code == ON_FLOAT && id == WHEEL) {
                 float a = in.readFloat();
-                if (Math.abs(a) < 2000) wheel = a;
+                if (Math.abs(a) <= 1) {
+                    wheel = a * WHEEL_DEGREES;
+                    handler.post(turned);
+                }
             }
             if (out != null) out.writeNoException();
             return true;
         }
     };
 
-    CarData(Context context, SharedPreferences prefs, Runnable changed) {
+    CarData(Context context, SharedPreferences prefs, Runnable changed, Runnable turned) {
         this.context = context;
         this.prefs = prefs;
         this.changed = changed;
+        this.turned = turned;
     }
 
     void start() {

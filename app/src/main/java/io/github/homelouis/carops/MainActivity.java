@@ -503,13 +503,13 @@ public class MainActivity extends Activity {
         pageView.addView(head, size(-1, 70, 0));
 
         LinearLayout body = box(false);
-        body.addView(mapCard(), size(0, -1, phonePane() ? 55 : 42));
+        LinearLayout instruments = box(true);
+        instruments.addView(gaugeCard(), size(-1, 0, 1));
+        gap(instruments, 12);
+        instruments.addView(premiumMusic(), size(-1, 178, 0));
+        body.addView(instruments, size(0, -1, phonePane() ? 45 : 58));
         gap(body, 12);
-        LinearLayout right = box(true);
-        right.addView(gaugeCard(), size(-1, 0, 1));
-        gap(right, 12);
-        right.addView(premiumMusic(), size(-1, 178, 0));
-        body.addView(right, size(0, -1, phonePane() ? 45 : 58));
+        body.addView(mapCard(), size(0, -1, phonePane() ? 55 : 42));
         pageView.addView(body, size(-1, 0, 1));
         gap(pageView, 12);
         pageView.addView(premiumDock(), size(-1, 96, 0));
@@ -595,10 +595,8 @@ public class MainActivity extends Activity {
         if (premium()) return premiumHome();
         LinearLayout all = box(false);
         all.setPadding(px(28), px(8), px(28), px(24));
-        all.addView(mapCard(), size(330, -1, 0));
-        gap(all, 20);
 
-        LinearLayout right = box(true);
+        LinearLayout instruments = box(true);
         LinearLayout top = box(false);
         LinearLayout time = box(false);
         time.setGravity(Gravity.CENTER_VERTICAL);
@@ -615,17 +613,19 @@ public class MainActivity extends Activity {
             gap(top, 20);
             top.addView(weatherCard(), size(0, -1, 1));
         }
-        right.addView(top, size(-1, 0, 128));
-        gap(right, 20);
+        instruments.addView(top, size(-1, 0, 128));
+        gap(instruments, 20);
 
         LinearLayout mid = box(false);
         mid.addView(gaugeCard(), size(420, -1, 0));
         gap(mid, 20);
         mid.addView(musicCard(), size(0, -1, 1));
-        right.addView(mid, size(-1, 0, 396));
-        gap(right, 20);
-        right.addView(dock(), size(-1, 0, 100));
-        all.addView(right, size(0, -1, 1));
+        instruments.addView(mid, size(-1, 0, 396));
+        gap(instruments, 20);
+        instruments.addView(dock(), size(-1, 0, 100));
+        all.addView(instruments, size(0, -1, 1));
+        gap(all, 20);
+        all.addView(mapCard(), size(330, -1, 0));
         return all;
     }
 
@@ -1567,7 +1567,7 @@ public class MainActivity extends Activity {
                     mapFails = false;
                     build();
                 }), 196, 60);
-        row(c, Lang.t("ช่องซ้ายเมื่อใช้ธีม D-MAX", "D-MAX left panel"),
+        row(c, Lang.t("ช่องขวาเมื่อใช้ธีม D-MAX", "D-MAX right panel"),
                 windowsAllowed() && prefs.getBoolean("embed", true)
                     ? Lang.t("แอปต้องรองรับหน้าต่างย่อย", "Requires a window-compatible app")
                     : Lang.t("จอนี้เปิดได้เต็มจอในขณะนี้", "Full screen only at present"),

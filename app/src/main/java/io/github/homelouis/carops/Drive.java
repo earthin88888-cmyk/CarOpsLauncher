@@ -24,6 +24,10 @@ final class Drive implements LocationListener {
     private double pending; // Metres driven since the odometer was last saved.
     int speed = -1;
     float bearing = Float.NaN;
+    /** The last known heading. It stays when the car stops, for a car that stands still cannot turn. */
+    float facing = Float.NaN;
+    private Location faced;
+    private boolean resumed;
     /** How sharply the road turns, in 1/m, right above zero. */
     float bend;
     private float before = Float.NaN;
@@ -44,6 +48,7 @@ final class Drive implements LocationListener {
         if (!allowed()) return;
         LocationManager m = context.getSystemService(LocationManager.class);
         if (!m.getAllProviders().contains(LocationManager.GPS_PROVIDER)) return;
+        resumed = true;
         if (last == null) last = m.getLastKnownLocation(LocationManager.GPS_PROVIDER);
         m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, this);
     }
@@ -61,6 +66,11 @@ final class Drive implements LocationListener {
         float ms = now.hasSpeed() ? now.getSpeed() : 0;
         speed = Math.round(ms * 3.6f);
         bearing = now.hasBearing() && ms > 1.5f ? now.getBearing() : Float.NaN;
+        if (!Float.isNaN(bearing)) {
+            facing = bearing;
+            faced = now;
+        } else if (resumed && faced != null && faced.distanceTo(now) > 40) facing = Float.NaN; // Driven on while another app was open.
+        resumed = false;
         float metres = last == null ? 0 : ms * (now.getElapsedRealtimeNanos() - last.getElapsedRealtimeNanos()) / 1e9f;
         float turned = Float.isNaN(bearing) || Float.isNaN(before) || ms < 3 || metres <= 0 || metres > 100 ? 0 : ((bearing - before + 540) % 360 - 180) * (float) Math.PI / 180 / metres;
         bend += (turned - bend) * .5f;

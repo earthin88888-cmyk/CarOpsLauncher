@@ -72,6 +72,14 @@ Speed comes from GPS, so there is nothing to wire up. The number turns red above
 
 **Car data, on some Honda cars.** If the unit has the `com.spd.carinfo` service and a Raise CAN box for Honda, average fuel use and trip distance appear under the speed. Tap the dial to switch between trip A, trip B and the odometer. CarOps only reads this data and never sends anything to the car. The box does not send the total odometer, trip B or temperatures, so CarOps counts the first two itself. New, and not yet checked on a long drive.
 
+## A compass above your speed
+
+![The compass sliding from north to east and back while the car turns](docs/compass.gif)
+
+See which way you are heading without looking at the map. The compass slides as the car turns, and layouts with a small speedometer show a needle in the corner instead.
+
+It uses the GPS heading, so it starts once you drive faster than about 5 km/h and keeps the last heading, dimmed, while you are stopped. Turn it off in Settings > Look. It is new and has only been tested in an emulator so far.
+
 ## Light, dark, and your own background
 
 ![Different backgrounds in light and dark mode](docs/backgrounds.gif)

@@ -139,6 +139,7 @@ public class MainActivity extends Activity {
     private Bar songBar, volumeBar;
     private int playInk = 0xFF07243C;
     private GaugeView gauge;
+    private CompassView compass;
     private boolean askSide; // First start: which side is the steering wheel on?
     private LinearLayout strip;
     private Care.Item picked; // Chosen by tapping the strip; null shows the one due soonest.
@@ -383,6 +384,7 @@ public class MainActivity extends Activity {
         art = play = mute = arrow = wxIcon = null;
         songBar = volumeBar = null;
         gauge = null;
+        compass = null;
         strip = null;
         shownOdo = odo();
         mapWell = null;
@@ -763,7 +765,19 @@ public class MainActivity extends Activity {
         });
         gauge.setOnLongClickListener(v -> car.trip >= 0 && editMeter());
         showCar();
-        card.addView(gauge, size(-1, 0, 1));
+        if (!prefs.getBoolean("compass", true)) card.addView(gauge, size(-1, 0, 1));
+        else if (bare || height > 300) {
+            compass = new CompassView(this, look, false, bare);
+            if (bare) gap(card, 6);
+            card.addView(compass, size(-1, 40, 0));
+            card.addView(gauge, size(-1, 0, 1));
+        } else { // A low card has no height to spare, but its corners are free.
+            compass = new CompassView(this, look, true, false);
+            FrameLayout both = new FrameLayout(this);
+            both.addView(gauge);
+            both.addView(compass, new FrameLayout.LayoutParams(px(38), px(58), Gravity.TOP | Gravity.END));
+            card.addView(both, size(-1, 0, 1));
+        }
         gauge.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> {
             int[] a = new int[2], o = new int[2];
             v.getLocationInWindow(a);
@@ -1321,6 +1335,7 @@ public class MainActivity extends Activity {
                 row(c, Lang.t("พวงมาลัยอยู่ฝั่ง", "Steering wheel"), Lang.t("ปุ่มที่ใช้บ่อยจะอยู่ใกล้คนขับ", "Keeps the main buttons near the driver"), segments("side", "right", false, "left", Lang.t("ซ้าย", "Left"), "right", Lang.t("ขวา", "Right")), -2, 66);
                 row(c, Lang.t("ไอคอน", "Icons"), Lang.t("โลหะเรียบ หรือลายเส้น", "Smooth metal, or lines"), iconChoice(), -2, 66);
                 row(c, Lang.t("หน้าปัดความเร็ว", "Speedometer"), Lang.t("ธีมถนนกับโล่งใช้ตัวเลขล้วน", "Not in My road or Minimal"), segments("dial", AUTO, false, AUTO, Lang.t("ตามธีม", "By theme"), "ticks", Lang.t("ขีด", "Marks"), "metal", Lang.t("โลหะ", "Metal"), "glow", Lang.t("วงแสง", "Ring"), "line", Lang.t("เส้นแสง", "Line")), -2, 66);
+                row(c, Lang.t("เข็มทิศ", "Compass"), Lang.t("ใช้ทิศจาก GPS ตอนรถวิ่ง", "Uses the GPS heading while you drive"), toggle("compass"), 104, 60);
                 row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "auto", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
                 row(c, Lang.t("ความสว่างหน้าจอ", "Screen brightness"), canBright() ? Lang.t("ปรับความสว่างของจอรถ", "Adjusts the car screen") : Lang.t("ต้องเปิดสิทธิ์ก่อน แตะแถบเพื่อเปิด", "Needs permission. Tap the slider to allow"), brightness(), 440, 56);
                 row(c, Lang.t("ความทึบของกระจก", "Glass opacity"), Lang.t("ทึบขึ้นจะอ่านง่ายตอนแดดแรง", "Higher is easier to read in bright sun"), glassSlider(), 440, 56);
@@ -2225,10 +2240,10 @@ public class MainActivity extends Activity {
         if (gauge == null) return;
         gauge.setSpeed(v, prefs.getBoolean("alert", true) && v > prefs.getInt("limit", 90));
         backdrop.setSpeed(prefs.getBoolean("glow", true) ? Math.min(1, Math.max(0, v) / (float) GaugeView.MAX) : 0);
-        String[] names = {Lang.t("เหนือ", "north"), Lang.t("ตะวันออกเฉียงเหนือ", "north-east"), Lang.t("ตะวันออก", "east"), Lang.t("ตะวันออกเฉียงใต้", "south-east"), Lang.t("ใต้", "south"), Lang.t("ตะวันตกเฉียงใต้", "south-west"), Lang.t("ตะวันตก", "west"), Lang.t("ตะวันตกเฉียงเหนือ", "north-west")};
         boolean moving = !Float.isNaN(drive.bearing);
+        if (compass != null) compass.set(drive.facing, moving);
         arrow.setRotation(moving ? drive.bearing : 0);
-        heading.setText(moving ? Lang.t("มุ่งหน้าทิศ", "Heading ") + names[Math.round(drive.bearing / 45) % 8] : Lang.t("แตะเพื่อเปิด", "Tap to open"));
+        heading.setText(moving ? Lang.t("มุ่งหน้าทิศ", "Heading ") + CompassView.name(drive.bearing) : Lang.t("แตะเพื่อเปิด", "Tap to open"));
         if (drive.where() != null && !Weather.fresh(prefs, drive.where())) refreshWeather();
     }
 

@@ -107,6 +107,14 @@ Split screen pauses video apps above 5 km/h.
 2. Check Settings > System > Location (ตั้งค่า > ระบบ > ตำแหน่ง) says Allowed, and that location is on in the unit's own settings.
 3. If Google Maps cannot find the car either, the problem is the GPS signal or antenna, not CarOps.
 
+### The compass is missing, faded or wrong
+
+- It uses the GPS heading, not a magnetic sensor. After starting, it appears once the car goes faster than about 5 km/h.
+- Faded means the car is standing still, or GPS is lost, and it shows the last known heading.
+- If you drove while another app filled the screen and come back while stopped, it waits until the car moves again.
+- It can point the opposite way for a moment while you reverse.
+- To turn it on or off: Settings > Look > Compass (ตั้งค่า > หน้าตา > เข็มทิศ).
+
 ### The speed differs from the dashboard
 
 Normal. CarOps measures with GPS, and dashboards usually show a little more than the real speed. Go by the dashboard.

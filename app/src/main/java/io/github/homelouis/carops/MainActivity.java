@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
     private static final boolean OLD_WINDOWS = Build.VERSION.SDK_INT <= 30;
     private static final String OWN_SETTINGS = "@settings", CAR_SETTINGS = "@car", AUTO = "";
     private final String[][] sections = {{"look", Lang.t("หน้าตา", "Look")}, {"bg", Lang.t("พื้นหลัง", "Background")}, {"dock", Lang.t("แถบแอป", "App bar")}, {"music", Lang.t("เพลง", "Music")},
-            {"speed", Lang.t("ความเร็ว", "Speed")}, {"care", Lang.t("ดูแลรถ", "Car care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"startup", Lang.t("เปิดอัตโนมัติ", "Startup")}, {"sys", Lang.t("ระบบ", "System")}};
+            {"speed", Lang.t("ความเร็ว", "Speed")}, {"care", Lang.t("ดูแลรถ", "Car care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"receiver", "CarPlay"}, {"startup", Lang.t("เปิดอัตโนมัติ", "Startup")}, {"sys", Lang.t("ระบบ", "System")}};
     private final String[][] scenes = {{"gauge", Lang.t("มาตรวัด", "Gauge")}, {"plain", Lang.t("เรียบ", "Plain")}, {"hills", Lang.t("ภูเขา", "Hills")},
             {"wave", Lang.t("คลื่น", "Waves")}, {"city", Lang.t("เมือง", "City")}, {"photo", Lang.t("รูปของฉัน", "My photo")}};
     /** Words that identify an app: they pick the first dock and give known apps a line icon. */
@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
         else e.putString(key, (String) v);
         e.apply();
         if (key.equals("music")) connectMedia();
-        if (key.equals("embed") || key.equals("nav")) mapFails = false; // Try again.
+        if (key.equals("paneChoice") || key.equals("embed") || key.equals("nav")) mapFails = false; // Try again.
         build();
     }
 
@@ -503,13 +503,13 @@ public class MainActivity extends Activity {
         pageView.addView(head, size(-1, 70, 0));
 
         LinearLayout body = box(false);
-        body.addView(mapCard(), size(0, -1, 42));
+        body.addView(mapCard(), size(0, -1, phonePane() ? 55 : 42));
         gap(body, 12);
         LinearLayout right = box(true);
         right.addView(gaugeCard(), size(-1, 0, 1));
         gap(right, 12);
         right.addView(premiumMusic(), size(-1, 178, 0));
-        body.addView(right, size(0, -1, 58));
+        body.addView(right, size(0, -1, phonePane() ? 45 : 58));
         pageView.addView(body, size(-1, 0, 1));
         gap(pageView, 12);
         pageView.addView(premiumDock(), size(-1, 96, 0));
@@ -526,12 +526,13 @@ public class MainActivity extends Activity {
         art.setBackground(round(look.soft, 16));
         art.setClipToOutline(true);
         art.setOnClickListener(v -> openPlayer());
-        panel.addView(art, size(132, 132, 0));
+        int cover = phonePane() ? 72 : 132;
+        panel.addView(art, size(cover, cover, 0));
         gap(panel, 18);
         LinearLayout info = box(true);
         info.setGravity(Gravity.CENTER_VERTICAL);
         info.setOnClickListener(v -> openPlayer());
-        song = text("", 26, look.ink, true);
+        song = text("", phonePane() ? 20 : 26, look.ink, true);
         artist = text("", 19, look.dim, false);
         info.addView(song, size(-1, -2, 0));
         info.addView(artist, size(-1, -2, 0));
@@ -577,19 +578,13 @@ public class MainActivity extends Activity {
     private View premiumDock() {
         LinearLayout bar = box(false);
         backdrop.applyGlass(bar, 24, 0);
-        premiumKey(bar, R.drawable.ic_map, Lang.t("แผนที่", "Map"), look.accent, v -> openMaps());
+        premiumKey(bar, R.drawable.ic_map, Lang.t("แผนที่", "Map"), phonePane() ? look.ink : look.accent, v -> openMaps());
         premiumKey(bar, R.drawable.ic_music, Lang.t("เพลง", "Music"), look.ink, v -> openPlayer());
-        premiumKey(bar, R.drawable.ic_phone, "CarPlay", look.ink, v -> {
-            for (App a : apps) {
-                String label = a.label.trim().toLowerCase(Locale.ROOT);
-                if (label.matches("(zlink|tlink|carletter|autokit|carplay)[0-9 ]*")) {
-                    launch(a.component);
-                    return;
-                }
-            }
-            go(APPS);
-            say(Lang.t("เลือกแอป CarPlay ของจอ", "Select your CarPlay app"));
+        premiumKey(bar, R.drawable.ic_phone, "CarPlay", look.dark ? 0xFF50E68A : 0xFF007039, v -> {
+            if (!phonePane() || canDock() && !mapShown) selectPane(true);
+            else expandReceiver();
         });
+        bar.getChildAt(2).setOnLongClickListener(v -> { section = "receiver"; go(SETTINGS); return true; });
         premiumKey(bar, R.drawable.ic_car, Lang.t("ดูแลรถ", "Car care"), look.ink, v -> go(CARE));
         premiumKey(bar, R.drawable.ic_apps, Lang.t("แอป", "Apps"), look.ink, v -> go(APPS));
         premiumKey(bar, R.drawable.ic_settings, Lang.t("ตั้งค่า", "Settings"), look.ink, v -> go(SETTINGS));
@@ -640,7 +635,7 @@ public class MainActivity extends Activity {
         backdrop.applyGlass(card, 30, 0);
         LinearLayout body = box(true);
         body.setGravity(Gravity.CENTER);
-        press(body, look.soft, 20, v -> openMaps());
+        press(body, look.soft, 20, v -> { if (phonePane()) selectPane(true); else openMaps(); });
         mapWell = body;
         boolean waze = prefs.getString("nav", "google").equals("waze");
         FrameLayout ring = new FrameLayout(this);
@@ -652,13 +647,24 @@ public class MainActivity extends Activity {
         ring.addView(arrow, new FrameLayout.LayoutParams(px(110), px(110), Gravity.CENTER));
         body.addView(ring, size(200, 200, 0));
         gap(body, 28);
-        TextView name = text(waze ? "Waze" : "Google Maps", 27, look.ink, true);
+        TextView name = text(phonePane() ? receiver().label : waze ? "Waze" : "Google Maps", 27, look.ink, true);
         name.setGravity(Gravity.CENTER);
         body.addView(name, size(-1, -2, 0));
         heading = text("", 19, look.dim, false);
         heading.setGravity(Gravity.CENTER);
         body.addView(heading, size(-1, -2, 0));
         card.addView(body, size(-1, 0, 1));
+        if (phonePane()) {
+            gap(card, 8);
+            LinearLayout actions = box(false);
+            actions.addView(pill(Lang.t("แผนที่ Android", "Android map"), look.soft, look.ink,
+                    v -> selectPane(false)), size(0, -1, 1));
+            gap(actions, 10);
+            actions.addView(pill(Lang.t("เต็มจอ", "Full screen"), look.accent, look.onAccent,
+                    v -> expandReceiver()), size(0, -1, 1));
+            card.addView(actions, size(-1, 58, 0));
+            return card;
+        }
         if (canDock() && getPackageManager().getLaunchIntentForPackage(mapPackage()) != null) return card; // The map itself fills the card.
         gap(card, 12);
         LinearLayout go = box(false);
@@ -706,7 +712,7 @@ public class MainActivity extends Activity {
         if (premium()) {
             LinearLayout hero = box(false);
             gauge.digital = true;
-            hero.addView(gauge, size(178, -1, 0));
+            hero.addView(gauge, size(phonePane() ? 140 : 178, -1, 0));
             ImageView truck = new ImageView(this);
             truck.setImageResource(R.drawable.dmax_pearl);
             truck.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -945,6 +951,7 @@ public class MainActivity extends Activity {
         if (boot < 0 || prefs.getInt("lastBoot", boot) == boot) return;
         ComponentName target = ComponentName.unflattenFromString(id);
         if (target == null || target.getPackageName().equals(getPackageName())) return;
+        if (phonePane() && target.equals(receiver().component)) return;
         prefs.edit().putInt("lastBoot", boot).apply();
         launch(target);
     }
@@ -979,6 +986,7 @@ public class MainActivity extends Activity {
 
     private void fillSection(LinearLayout c) {
         switch (section) {
+            case "receiver": receiverSettings(c); break;
             case "startup": startupPicker(c); break;
             case "look":
                 row(c, "D-MAX Hi-Lander", Lang.t("ปิดเพื่อใช้หน้าหลัก CarOps เดิม", "Turn off for the original CarOps layout"), toggle("premium"), 104, 60);
@@ -1509,9 +1517,105 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The receiver owns the iPhone session. Its presence does not imply a connected phone.
+    private App receiver() {
+        String chosen = prefs.getString("receiver", "");
+        if (!chosen.isEmpty()) return find(chosen);
+        App match = null;
+        for (App a : apps) {
+            String label = a.label.toLowerCase(Locale.ROOT).replaceAll("[ _.-]", "");
+            if (!label.matches("(zlink|tlink|carletter|autokit|carplay|carlink)[0-9]*")) continue;
+            if (match != null) return null; // Ask when there are several candidates.
+            match = a;
+        }
+        return match;
+    }
+
+    private boolean phonePane() {
+        return premium() && prefs.getString("paneChoice", "phone").equals("phone") && receiver() != null;
+    }
+
+    private void selectPane(boolean phone) {
+        if (phone && receiver() == null) {
+            section = "receiver";
+            go(SETTINGS);
+            return;
+        }
+        coverMap();
+        prefs.edit().putString("paneChoice", phone ? "phone" : "map").apply();
+        mapFails = false;
+        mapReturns = 0;
+        page = HOME;
+        quick = false;
+        build();
+    }
+
+    private void receiverSettings(LinearLayout c) {
+        App app = receiver();
+        String detail = Lang.t("เลือกแอปที่มากับจอด้านล่าง", "Choose the unit's receiver below");
+        if (app != null) {
+            String pkg = app.component.getPackageName();
+            detail = app.label + "  ·  " + pkg;
+            try {
+                String version = getPackageManager().getPackageInfo(pkg, 0).versionName;
+                if (version != null) detail = app.label + "  v" + version + "  ·  " + pkg;
+            } catch (PackageManager.NameNotFoundException ignored) {}
+        }
+        row(c, Lang.t("แอปรับ CarPlay", "CarPlay receiver"), detail,
+                pill(Lang.t("ค้นหาอัตโนมัติ", "Auto detect"), look.soft, look.ink, v -> {
+                    prefs.edit().remove("receiver").apply();
+                    mapFails = false;
+                    build();
+                }), 196, 60);
+        row(c, Lang.t("ช่องซ้ายเมื่อใช้ธีม D-MAX", "D-MAX left panel"),
+                windowsAllowed() && prefs.getBoolean("embed", true)
+                    ? Lang.t("แอปต้องรองรับหน้าต่างย่อย", "Requires a window-compatible app")
+                    : Lang.t("จอนี้เปิดได้เต็มจอในขณะนี้", "Full screen only at present"),
+                segments("paneChoice", "phone", false,
+                    "phone", "CarPlay", "map", Lang.t("แผนที่", "Map")), -2, 60);
+        c.addView(appGrid(5, apps, null, id -> {
+            prefs.edit().putString("receiver", id).apply();
+            selectPane(true);
+        }, app == null ? "" : app.component.flattenToString()), size(-1, 0, 1));
+    }
+
+    private String panePackage() {
+        return phonePane() ? receiver().component.getPackageName() : mapPackage();
+    }
+
+    private Intent paneIntent() {
+        if (phonePane()) return Intent.makeMainActivity(receiver().component);
+        return getPackageManager().getLaunchIntentForPackage(mapPackage());
+    }
+
+    private void expandReceiver() {
+        if (!phonePane()) return;
+        Intent i = paneIntent();
+        mapDockedAt = 0;
+        mapShown = false;
+        handler.removeCallbacks(dockMap);
+        if (canDock()) {
+            // API 30 retains the previous task size on a normal relaunch.
+            Rect full = onScreen(root);
+            if (OLD_WINDOWS && mapTask() > 0) {
+                try {
+                    Bundle resize = ActivityOptions.makeBasic().setLaunchBounds(full).toBundle();
+                    resize.putInt("android.activity.windowingMode", FREEFORM);
+                    getSystemService(ActivityManager.class).moveTaskToFront(mapTask(), 0, resize);
+                    return;
+                } catch (RuntimeException ignored) { /* Try a fresh launch below. */ }
+            }
+        }
+        Bundle b = ActivityOptions.makeBasic().setLaunchBounds(onScreen(root)).toBundle();
+        b.putInt("android.activity.windowingMode", 1);
+        try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), b); }
+        catch (RuntimeException unavailable) { open(i); }
+    }
+
     private String mapPackage() { return prefs.getString("nav", "google").equals("waze") ? "com.waze" : "com.google.android.apps.maps"; }
 
     private void openMaps() {
+        if (phonePane()) { selectPane(false); return; }
         Intent i = getPackageManager().getLaunchIntentForPackage(mapPackage());
         if (i == null) { say(mapPackage().equals("com.waze") ? Lang.t("ยังไม่ได้ติดตั้ง Waze", "Waze is not installed") : Lang.t("ไม่เจอ Google Maps ในเครื่อง", "Google Maps was not found")); return; }
         mapFails = false; // Try again: maps may have been closed since.
@@ -1562,15 +1666,19 @@ public class MainActivity extends Activity {
     }
 
     private void dockMapNow() {
-        if (!started || asking || page != HOME || mapWell == null || mapWell.getWidth() == 0 || !canDock()) return;
+        if (!started || asking || quick || updateShown || page != HOME || mapWell == null || mapWell.getWidth() == 0 || !canDock()) return;
         Rect at = onScreen(mapWell);
         if (mapShown && at.equals(mapAt)) return;
-        Intent i = getPackageManager().getLaunchIntentForPackage(mapPackage());
+        Intent i = paneIntent();
         if (i == null) return;
+        String target = panePackage();
         if (OLD_WINDOWS) {
             // One step at a time: Android does not run a probe that already has another app above it.
             probe(before -> {
-                if (startMap(i, at)) probe(after -> foundTask(before, after, at));
+                if (!started || page != HOME || !target.equals(panePackage()) || !canDock()) return;
+                if (startMap(i, at)) probe(after -> {
+                    if (target.equals(panePackage())) foundTask(before, after, at);
+                });
             });
         } else if (!startMap(i, at)) return;
         mapAt.set(at);
@@ -1585,15 +1693,16 @@ public class MainActivity extends Activity {
 
     /** A gap of two means that maps got a new task between the probes. */
     private void foundTask(int before, int after, Rect at) {
-        if (after - before == 2) prefs.edit().putInt("task:" + mapPackage(), before + 1).apply();
+        if (after - before == 2) prefs.edit().putInt("task:" + panePackage(), before + 1).apply();
         else if (after - before == 1 && mapTask() > 0) {
             // It was open already, perhaps in full. The first call makes it a window, the second sets its size.
             shrinkMap(at);
-            handler.postDelayed(() -> shrinkMap(at), 250);
+            String target = panePackage();
+            handler.postDelayed(() -> { if (target.equals(panePackage()) && mapDockedAt != 0) shrinkMap(at); }, 250);
         }
     }
 
-    private int mapTask() { return prefs.getInt("task:" + mapPackage(), 0); }
+    private int mapTask() { return prefs.getInt("task:" + panePackage(), 0); }
 
     private void shrinkMap(Rect at) {
         if (page != HOME) return;
@@ -1697,6 +1806,8 @@ public class MainActivity extends Activity {
         boolean moving = !Float.isNaN(drive.bearing);
         arrow.setRotation(moving ? drive.bearing : 0);
         heading.setText(moving ? Lang.t("มุ่งหน้าทิศ", "Heading ") + names[Math.round(drive.bearing / 45) % 8] : Lang.t("แตะเพื่อเปิด", "Tap to open"));
+        if (phonePane()) heading.setText(canDock() ? Lang.t("แตะเพื่อลองแบ่งจอ", "Tap to retry split view")
+                : Lang.t("ใช้ปุ่มเต็มจอด้านล่าง", "Use full screen below"));
         if (drive.where() != null && !Weather.fresh(prefs, drive.where())) refreshWeather();
     }
 

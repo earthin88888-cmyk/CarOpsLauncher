@@ -55,6 +55,10 @@ Speed comes from GPS, so there is nothing to wire up. The number turns red above
 
 Switch by hand or let it change with the time of day. Choose a moving background, a still one, or your own photo, with any layout.
 
+![The Minimal theme with the light line background and metal icons](docs/minimal.jpg)
+
+The metal icons were drawn for CarOps. If you prefer plain lines, switch in Settings > Look.
+
 ## Also on the screen
 
 - **The real Google Maps app**, Waze or another map app, live inside the home screen. No API key.

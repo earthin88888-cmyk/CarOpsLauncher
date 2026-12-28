@@ -21,6 +21,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
 import android.graphics.Rect;
 import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -83,7 +84,8 @@ public class MainActivity extends Activity {
     private final String[][] sections = {{"theme", Lang.t("ธีม", "Theme")}, {"road", Lang.t("รถและถนน", "Car and road")}, {"bg", Lang.t("พื้นหลัง", "Background")}, {"look", Lang.t("หน้าตา", "Look")},
             {"apps", Lang.t("เลือกแอป", "Choose apps")}, {"care", Lang.t("ขับขี่และดูแลรถ", "Driving and care")}, {"map", Lang.t("แผนที่และอากาศ", "Map and weather")}, {"sys", Lang.t("ระบบ", "System")}};
     private final String[][] scenes = {{"road", Lang.t("ถนน", "Road")}, {"sky", Lang.t("ท้องฟ้า", "Sky")}, {"terrain", Lang.t("ภูมิประเทศ", "Terrain")}, {"bars", Lang.t("คลื่นเสียง", "Sound bars")},
-            {"glow", Lang.t("แสงนุ่ม", "Soft glow")}, {"rings", Lang.t("วงแหวน", "Rings")}, {"gauge", Lang.t("มาตรวัด", "Gauge")}, {"plain", Lang.t("เรียบ", "Plain")}, {"hills", Lang.t("ภูเขา", "Hills")},
+            {"glow", Lang.t("แสงนุ่ม", "Soft glow")}, {"rings", Lang.t("วงแหวน", "Rings")}, {"slit", Lang.t("เส้นแสง", "Light line")}, {"alu", Lang.t("อะลูมิเนียม", "Aluminium")}, {"flute", Lang.t("กระจกลอน", "Fluted glass")}, {"fold", Lang.t("แผ่นโค้ง", "Curved sheets")},
+            {"gauge", Lang.t("มาตรวัด", "Gauge")}, {"plain", Lang.t("เรียบ", "Plain")}, {"hills", Lang.t("ภูเขา", "Hills")},
             {"wave", Lang.t("คลื่น", "Waves")}, {"city", Lang.t("เมือง", "City")}, {"photo", Lang.t("รูปของฉัน", "My photo")}};
     /** Words that identify an app: they pick the first dock and give known apps a line icon. */
     private static final Object[][] KNOWN = {
@@ -569,6 +571,9 @@ public class MainActivity extends Activity {
         c.setPadding(px(bare ? 0 : 24), 0, px(bare ? 0 : 24), 0);
         if (!bare) backdrop.applyGlass(c, 30, 0);
         clock = text("", bare ? 140 : tall ? 80 : dateLine ? 72 : Math.min(h * .52f, w * .23f), look.ink, bare);
+        // The widest time must fit: beside the date it gets two thirds of the card.
+        float room = px(w - 48) * (tall || dateLine ? 1 : .62f), wide = clock.getPaint().measureText("08:08");
+        if (!bare && wide > room) clock.setTextSize(0, clock.getTextSize() * room / wide);
         date = text("", bare ? 30 : w < 340 && !tall ? 18 : 21, look.ink, false);
         dateWeather = !weather && prefs.getBoolean("wx", true);
         date.setSingleLine(false);
@@ -798,7 +803,7 @@ public class MainActivity extends Activity {
         LinearLayout bar = box(true);
         bar.setPadding(px(bare ? 0 : 12), px(8), px(bare ? 0 : 12), px(8));
         if (!bare) backdrop.applyGlass(bar, rows > 1 ? 30 : 34, 0);
-        int icon = rows > 1 ? 34 : 40, words = rows > 1 || bare ? 16 : 18;
+        int icon = (rows > 1 ? 34 : 40) + (metal() ? 4 : 0), words = rows > 1 || bare ? 16 : 18;
         String[] ids = dockIds();
         List<View> cells = new ArrayList<>();
         for (int i = 0; i < SLOTS; i++) {
@@ -808,10 +813,10 @@ public class MainActivity extends Activity {
             v.setOnLongClickListener(x -> { slot = n; section = "apps"; go(SETTINGS); return true; });
             cells.add(v);
         }
-        View all = cell(getDrawable(R.drawable.ic_apps), true, Lang.t("แอป", "Apps"), icon, words, look.ink);
+        View all = cell(symbol(R.drawable.ic_apps, look.ink), true, Lang.t("แอป", "Apps"), icon, words, look.ink);
         press(all, 0, 26, v -> go(APPS));
         cells.add(all);
-        View screen = cell(getDrawable(R.drawable.ic_screen), true, Lang.t("ทางลัด", "Shortcuts"), icon, words, look.ink);
+        View screen = cell(symbol(R.drawable.ic_screen, look.ink), true, Lang.t("ทางลัด", "Shortcuts"), icon, words, look.ink);
         press(screen, 0, 26, v -> { quick = !quick; if (quick && panelOverMap()) coverMap(); build(); });
         cells.add(screen);
         int each = cells.size() / rows;
@@ -868,7 +873,7 @@ public class MainActivity extends Activity {
         GridLayout g = new GridLayout(this);
         g.setColumnCount(columns);
         for (String id : own) {
-            View v = id.equals(AUTO) ? cell(getDrawable(R.drawable.ic_music), true, Lang.t("อัตโนมัติ", "Auto"), 56, 19, look.ink) : slotView(id, 56, 19, look.ink);
+            View v = id.equals(AUTO) ? cell(symbol(R.drawable.ic_music, look.ink), true, Lang.t("อัตโนมัติ", "Auto"), 56, 19, look.ink) : slotView(id, 56, 19, look.ink);
             press(v, id.equals(now) ? look.soft : 0, 24, x -> pick.run(id));
             v.setSelected(id.equals(now));
             g.addView(v, gridCell(140));
@@ -919,6 +924,10 @@ public class MainActivity extends Activity {
     private void fillSection(LinearLayout c) {
         switch (section) {
             case "look":
+                LinearLayout looks = box(true);
+                c.addView(scroll(looks), size(-1, 0, 1));
+                c = looks;
+                row(c, Lang.t("ไอคอน", "Icons"), Lang.t("โลหะเรียบ หรือลายเส้น", "Smooth metal, or lines"), iconChoice(), -2, 66);
                 row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "auto", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
                 row(c, Lang.t("ความสว่างหน้าจอ", "Screen brightness"), canBright() ? Lang.t("ปรับความสว่างของจอรถ", "Adjusts the car screen") : Lang.t("ต้องเปิดสิทธิ์ก่อน แตะแถบเพื่อเปิด", "Needs permission. Tap the slider to allow"), brightness(), 440, 56);
                 row(c, Lang.t("ความทึบของกระจก", "Glass opacity"), Lang.t("ทึบขึ้นจะอ่านง่ายตอนแดดแรง", "Higher is easier to read in bright sun"), glassSlider(), 440, 56);
@@ -979,8 +988,8 @@ public class MainActivity extends Activity {
     private void backgrounds(LinearLayout c) {
         c.addView(text(Lang.t("หกแบบแรกขยับได้ ใช้กับธีมไหนก็ได้", "The first six move. Use any of them with any theme"), 21, look.ink, false));
         String now = background();
-        for (int r = 0; r < 3; r++) {
-            gap(c, 10);
+        for (int r = 0; r * 4 < scenes.length; r++) {
+            gap(c, 8);
             LinearLayout line = box(false);
             for (int i = 0; i < 4; i++) {
                 String[] s = scenes[r * 4 + i];
@@ -1034,7 +1043,7 @@ public class MainActivity extends Activity {
             int color = on ? look.onAccent : look.ink;
             App a = i == MAP_SLOT ? mapApp() : i == MUSIC_SLOT ? find(musicId()) : null;
             View v = i < SLOTS ? slotView(ids[i], 42, 17, color)
-                    : cell(a != null ? a.icon : getDrawable(i == MAP_SLOT ? R.drawable.ic_map : R.drawable.ic_music), a == null, i == MAP_SLOT ? Lang.t("แผนที่", "Map") : Lang.t("เพลง", "Music"), 42, 17, color);
+                    : cell(a != null ? a.icon : symbol(i == MAP_SLOT ? R.drawable.ic_map : R.drawable.ic_music, color), a == null, i == MAP_SLOT ? Lang.t("แผนที่", "Map") : Lang.t("เพลง", "Music"), 42, 17, color);
             press(v, on ? look.accent : look.soft, 24, x -> { slot = n; build(); });
             v.setSelected(on);
             if (i > 0) gap(line, i == SLOTS ? 26 : 8);
@@ -1521,11 +1530,11 @@ public class MainActivity extends Activity {
     }
 
     private View slotView(String id, int iconSize, int textSize, int color) {
-        if (CAR_SETTINGS.equals(id)) return cell(getDrawable(R.drawable.ic_car), true, Lang.t("ตั้งค่ารถ", "Car settings"), iconSize, textSize, color);
-        if (OWN_SETTINGS.equals(id)) return cell(getDrawable(R.drawable.ic_settings), true, Lang.t("ตั้งค่า", "Settings"), iconSize, textSize, color);
+        if (CAR_SETTINGS.equals(id)) return cell(symbol(R.drawable.ic_car, color), true, Lang.t("ตั้งค่ารถ", "Car settings"), iconSize, textSize, color);
+        if (OWN_SETTINGS.equals(id)) return cell(symbol(R.drawable.ic_settings, color), true, Lang.t("ตั้งค่า", "Settings"), iconSize, textSize, color);
         App a = find(id);
-        if (a == null) return cell(getDrawable(R.drawable.ic_plus), true, Lang.t("เลือกแอป", "Choose app"), iconSize, textSize, color);
-        return a.line != 0 ? cell(getDrawable(a.line), true, a.label, iconSize, textSize, color) : cell(a.icon, false, a.label, iconSize, textSize, color);
+        if (a == null) return cell(symbol(R.drawable.ic_plus, color), true, Lang.t("เลือกแอป", "Choose app"), iconSize, textSize, color);
+        return a.line != 0 ? cell(symbol(a.line, color), true, a.label, iconSize, textSize, color) : cell(a.icon, false, a.label, iconSize, textSize, color);
     }
 
     private void openSlot(String id, int n) {
@@ -1942,6 +1951,45 @@ public class MainActivity extends Activity {
         v.setOnClickListener(l);
     }
 
+    private boolean metal() { return prefs.getString("icons", "metal").equals("metal"); }
+
+    /** An app or menu symbol in the chosen set. On the accent colour the line version is used, as the lit part would vanish. */
+    private Drawable symbol(int line, int color) {
+        return color == look.onAccent || !metal() ? getDrawable(line) : metalIcon(line);
+    }
+
+    private Drawable metalIcon(int line) {
+        int id = getResources().getIdentifier("metal_" + getResources().getResourceEntryName(line).substring(3) + (look.dark ? "_dark" : "_light"), "drawable", getPackageName());
+        return getDrawable(id == 0 ? line : id);
+    }
+
+    /** Chooses between the metal and the line symbols by showing both. */
+    private View iconChoice() {
+        LinearLayout l = box(false);
+        String now = prefs.getString("icons", "metal");
+        for (String set : new String[]{"metal", "line"}) {
+            boolean on = set.equals(now);
+            LinearLayout b = box(false);
+            b.setGravity(Gravity.CENTER);
+            for (int res : new int[]{R.drawable.ic_car, R.drawable.ic_music, R.drawable.ic_settings}) {
+                ImageView v = new ImageView(this);
+                v.setImageDrawable(set.equals("metal") ? metalIcon(res) : tinted(res, look.ink));
+                LinearLayout.LayoutParams lp = size(36, 36, 0);
+                lp.setMargins(px(7), 0, px(7), 0);
+                b.addView(v, lp);
+            }
+            GradientDrawable back = round(look.soft, 24);
+            if (on) back.setStroke(px(3), look.accent);
+            b.setBackground(back);
+            b.setSelected(on);
+            b.setContentDescription(set.equals("metal") ? Lang.t("ไอคอนโลหะ", "Metal icons") : Lang.t("ไอคอนลายเส้น", "Line icons"));
+            b.setOnClickListener(v -> set("icons", set));
+            if (l.getChildCount() > 0) gap(l, 12);
+            l.addView(b, size(186, 66, 0));
+        }
+        return l;
+    }
+
     private Drawable tinted(int res, int color) {
         Drawable d = getDrawable(res).mutate();
         d.setTint(color);
@@ -1977,7 +2025,7 @@ public class MainActivity extends Activity {
         l.setGravity(Gravity.CENTER);
         l.setPadding(px(4), 0, px(4), 0);
         ImageView v = new ImageView(this);
-        if (tint) { d = d.mutate(); d.setTint(color); }
+        if (tint && !(d instanceof BitmapDrawable)) { d = d.mutate(); d.setTint(color); }
         v.setImageDrawable(d);
         l.addView(v, size(iconSize, iconSize, 0));
         TextView t = text(name, textSize, color, false);

@@ -45,7 +45,7 @@ CarOps asks which side your steering wheel is on when you first open it, and kee
 
 ## Two apps side by side
 
-![Opening split screen, dragging the slider to resize the two apps, then swapping sides](docs/split.gif)
+![Dragging the slider to resize the two apps, then swapping sides](docs/split.gif)
 
 Keep the map open next to your music, or pair any two apps.
 

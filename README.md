@@ -43,6 +43,19 @@ Give the map most of the screen, put a big clock over a live sky, or keep it min
 
 CarOps asks which side your steering wheel is on when you first open it, and keeps the controls within reach. Change it later in Settings > Look.
 
+## Two apps side by side
+
+![Opening split screen, dragging the slider to resize the two apps, then swapping sides](docs/split.gif)
+
+Keep the map open next to your music, or pair any two apps.
+
+- Drag the slider to size them. Each app can take 30 to 70% of the width.
+- Swap sides with one tap.
+- Save up to three pairs with their sizes, and open one with a tap.
+- Video apps pause above 5 km/h, if they accept the pause command. Music keeps playing.
+
+Open it from Shortcuts or Apps, or put a Split screen button on the app bar. It is new and has only been tested in an emulator so far, and some apps may not fit a narrow window. If one half stays empty, see [FAQ.md](FAQ.md#split-screen).
+
 ## Glass you can tune
 
 ![The glass opacity slider moving from clear to solid](docs/glass.gif)

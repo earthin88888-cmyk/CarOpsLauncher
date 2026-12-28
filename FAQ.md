@@ -85,6 +85,20 @@ Tap the left card, where it says Google Maps. The map opens in the card again.
 
 Settings > Choose apps > Map (ตั้งค่า > เลือกแอป > แผนที่), then tap Waze or any other map app. It must be installed.
 
+## Split screen
+
+### How do I open two apps side by side?
+
+Tap Shortcuts > Split screen (ทางลัด > แบ่งจอ), or Apps > Split screen. To keep a button on the app bar, use Settings > Choose apps and pick Split screen (แบ่งจอ). The slider in the bottom bar sizes the two apps. It needs the same window mode as the map card.
+
+### One half stays empty, or an app is in the wrong place
+
+CarOps can only move windows that it opened itself. Close that app in the recent apps screen, then tap the empty half. Some apps do not work well in a narrow window.
+
+### The video keeps pausing
+
+Split screen pauses video apps above 5 km/h.
+
 ## Speed and weather
 
 ### The speed stays at 0 or is missing

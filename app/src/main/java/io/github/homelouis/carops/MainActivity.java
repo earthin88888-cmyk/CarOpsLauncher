@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
 
     // A newer release covers Home until it is installed or skipped for a day, but only while the car is parked.
     private Update update;
-    private boolean updateShown, checking, installing;
+    private boolean updateShown, checking, installing, askedAgain;
     private long nextCheck, movedAt;
 
     private final BroadcastReceiver installs = new BroadcastReceiver() {
@@ -437,9 +437,9 @@ public class MainActivity extends Activity {
         showSpeed();
     }
 
-    /** Parked: not driven since start-up, or standing for three minutes, which is longer than a red light. */
+    /** Parked: not driven since start-up, or standing for three minutes, which is longer than a red light. Without GPS, as in a garage, ten. */
     private boolean parked() {
-        return drive.speed <= 5 && (movedAt == 0 || drive.speed >= 0 && SystemClock.elapsedRealtime() - movedAt > 180_000);
+        return drive.speed <= 5 && (movedAt == 0 || SystemClock.elapsedRealtime() - movedAt > (drive.speed >= 0 ? 180_000 : 600_000));
     }
 
     private boolean mustUpdate() { return update != null && parked() && !skipped(); }
@@ -449,22 +449,29 @@ public class MainActivity extends Activity {
         return update.version.equals(prefs.getString("skip", "")) && left > 0 && left <= SKIP_MS; // The clock may have been set back.
     }
 
-    /** Every six hours, or in half an hour when it fails, for example without internet. */
+    /** Every hour, or in ten minutes when it fails, for example without internet. Goes on after one is found, for a still newer one. */
     private void checkUpdate(boolean asked) {
-        if (checking || update != null && !asked || !asked && SystemClock.elapsedRealtime() < nextCheck) return;
+        if (installing || !asked && SystemClock.elapsedRealtime() < nextCheck) return;
+        if (asked) say(Lang.t("กำลังตรวจและโหลดอัปเดต รอสักครู่", "Checking for updates and downloading. One moment"));
+        if (checking) { askedAgain |= asked; return; } // The answer of the check that is running is for this tap too.
         checking = true;
+        Update have = update;
+        askedAgain = asked;
         worker.execute(() -> {
             Update found = null;
             boolean ok = false;
-            try { found = Update.find(this); ok = true; } catch (Exception e) { Log.w("CarOps", "update check", e); }
+            try { found = Update.find(this, have); ok = true; } catch (Exception e) { Log.w("CarOps", "update check", e); }
             Update u = found;
             boolean fine = ok;
             runOnUiThread(() -> {
                 checking = false;
-                nextCheck = SystemClock.elapsedRealtime() + (fine ? 6 * 3_600_000L : 1_800_000L);
-                if (u != null) { update = u; if (asked) prefs.edit().remove("skip").apply(); }
-                if (asked && u == null) say(fine ? Lang.t("ใช้เวอร์ชันล่าสุดอยู่แล้ว", "You have the latest version") : Lang.t("ตรวจอัปเดตไม่ได้ ลองใหม่ตอนมีเน็ต", "Could not check. Try again with internet"));
-                if (mustUpdate() != updateShown) build();
+                nextCheck = SystemClock.elapsedRealtime() + (fine ? 3_600_000L : 600_000L);
+                if (u != null && !installing) update = u;
+                boolean tell = askedAgain;
+                if (tell) prefs.edit().remove("skip").apply();
+                if (tell && update != null && !parked()) say(Lang.t("มีเวอร์ชันใหม่ จะขึ้นให้กดเมื่อจอดรถครบ 3 นาที", "New version found. It shows after 3 minutes parked"));
+                else if (tell && update == null) say(fine ? Lang.t("ใช้เวอร์ชันล่าสุดอยู่แล้ว", "You have the latest version") : Lang.t("ตรวจอัปเดตไม่ได้ ลองใหม่ตอนมีเน็ต", "Could not check. Try again with internet"));
+                if (mustUpdate() != updateShown || updateShown && u != null) build();
             });
         });
     }

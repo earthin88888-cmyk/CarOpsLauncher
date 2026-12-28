@@ -7,9 +7,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.os.Build;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
+import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -20,7 +18,6 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
-import java.security.MessageDigest;
 
 /** A newer release on GitHub, already downloaded and checked. */
 final class Update {
@@ -38,26 +35,38 @@ final class Update {
         catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
     }
 
-    /** Blocking: call it off the main thread. Null when this is the newest version. */
-    static Update find(Context c) throws Exception {
-        ByteArrayOutputStream json = new ByteArrayOutputStream();
-        get("https://api.github.com/repos/" + REPO + "/releases/latest", json, 1_000_000);
-        JSONObject release = new JSONObject(json.toString("UTF-8"));
-        String tag = release.getString("tag_name");
+    /**
+     * Blocking: call it off the main thread. Null when there is nothing newer than this version, or than the one already found.
+     * Uses only plain web addresses: GitHub's API allows 60 calls an hour for everyone behind one internet connection.
+     */
+    static Update find(Context c, Update have) throws Exception {
+        String site = "https://github.com/" + REPO + "/releases/", tag = latest(site);
+        String known = have == null ? current(c) : have.version;
         // Tags are v + version name, which has a fixed width, so text order is time order.
-        if (!tag.matches("v\\d{4}\\.\\d\\d\\.\\d\\d\\.\\d{4}") || tag.substring(1).compareTo(current(c)) <= 0) return null;
-        JSONArray assets = release.getJSONArray("assets");
-        for (int i = 0; i < assets.length(); i++) {
-            JSONObject a = assets.getJSONObject(i);
-            if (!APK.equals(a.getString("name"))) continue;
-            File f = new File(c.getCacheDir(), "update.apk");
-            try (OutputStream out = new FileOutputStream(f)) { get(a.getString("browser_download_url"), out, MAX); }
-            String digest = a.optString("digest");
-            if (digest.startsWith("sha256:") && !digest.substring(7).equalsIgnoreCase(sha256(f))) throw new IOException("Download is damaged");
-            if (!ours(c, f)) throw new IOException("Release is not a newer build signed with our key");
-            return new Update(tag.substring(1), release.isNull("body") ? "" : notes(release.optString("body")), f);
-        }
-        return null;
+        if (tag.substring(1).compareTo(known) <= 0) return null;
+        File f = new File(c.getCacheDir(), "update-" + tag + ".apk");
+        try (OutputStream out = new FileOutputStream(f)) { get(site + "download/" + tag + "/" + APK, out, MAX); }
+        if (!ours(c, f)) throw new IOException("Release is not a newer build signed with our key");
+        File[] old = c.getCacheDir().listFiles((dir, name) -> name.startsWith("update") && name.endsWith(".apk"));
+        if (old != null) for (File o : old) if (!o.equals(f) && (have == null || !o.equals(have.apk))) o.delete();
+        String notes = "";
+        try {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            get("https://raw.githubusercontent.com/" + REPO + "/" + tag + "/release-notes.md", text, 1_000_000);
+            notes = notes(text.toString("UTF-8"));
+        } catch (IOException e) { Log.w("CarOps", "release notes", e); } // The update matters more than its notes.
+        return new Update(tag.substring(1), notes, f);
+    }
+
+    /** The newest tag: the "latest" page answers with the address of that release. */
+    private static String latest(String site) throws IOException {
+        HttpURLConnection h = open(site + "latest");
+        h.setInstanceFollowRedirects(false);
+        try {
+            String to = h.getHeaderField("Location"), page = site + "tag/";
+            if (to == null || !to.startsWith(page) || !to.substring(page.length()).matches("v\\d{4}\\.\\d\\d\\.\\d\\d\\.\\d{4}")) throw new IOException("No release at " + to + ", answer " + h.getResponseCode());
+            return to.substring(page.length());
+        } finally { h.disconnect(); }
     }
 
     /** Releases hold a "## ไทย" and a "## English" part. Takes the one in the system language, or everything if there is none. */
@@ -83,12 +92,16 @@ final class Update {
                 && next.signatures != null && next.signatures.length == 1 && next.signatures[0].equals(now.signatures[0]);
     }
 
-    private static void get(String url, OutputStream out, int max) throws IOException {
-        if (!url.startsWith("https://")) throw new IOException("Not https");
+    private static HttpURLConnection open(String url) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setRequestProperty("User-Agent", "CarOpsLauncher");
         h.setConnectTimeout(10_000);
         h.setReadTimeout(20_000);
+        return h;
+    }
+
+    private static void get(String url, OutputStream out, int max) throws IOException {
+        HttpURLConnection h = open(url);
         try (InputStream in = h.getInputStream()) {
             byte[] b = new byte[16384];
             int total = 0;
@@ -97,12 +110,6 @@ final class Update {
                 out.write(b, 0, n);
             }
         } finally { h.disconnect(); }
-    }
-
-    private static String sha256(File f) throws Exception {
-        StringBuilder s = new StringBuilder();
-        for (byte b : MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(f.toPath()))) s.append(String.format("%02x", b));
-        return s.toString();
     }
 
     /** Blocking. The outcome arrives as a RESULT broadcast; Android 11 first asks the owner to confirm. */

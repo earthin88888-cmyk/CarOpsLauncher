@@ -155,7 +155,8 @@ Brightness needs permission: `adb shell appops set io.github.homelouis.carops WR
 
 ### No update appears
 
-- The update page only shows while parked: before the car first moves, or after it has stood still for about 3 minutes.
+- The update page only shows while parked: before the car first moves, or after it has stood still for about 3 minutes. Without GPS, as in a garage, it takes about 10 minutes.
+- Version 2026.12.28.0925 and older can say they could not check even with internet, because GitHub limits how often one internet connection may ask. Wait an hour and tap Check for updates once, or use a phone hotspot. Later versions do not have this limit.
 - "Skip for now" (ข้ามไปก่อน) hides that version for 24 hours.
 - To check now: Settings > System > Check for updates (ตั้งค่า > ระบบ > ตรวจอัปเดต). Wait a few seconds. It answers if you have the latest version or if there is no internet.
 

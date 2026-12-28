@@ -10,12 +10,17 @@ import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Where the parts of the home screen lie, and the background that goes with it. Units: 1250 x 696. */
+/**
+ * Where the parts of the home screen lie, and the background that goes with it. Units: 1250 x 696.
+ * They are written for a driver on the right, with the map on the far side. For a driver on the left all is mirrored.
+ */
 final class Theme {
     static final class Box {
         final String part;
         final float x, y, w, h;
         final boolean bare; // Without a glass card.
+        float x(boolean left) { return left ? 1250 - x - w : x; }
+
         Box(String s) {
             String[] a = s.trim().split(" ");
             bare = a[0].startsWith("~");
@@ -30,10 +35,10 @@ final class Theme {
     static final Theme[] ALL = {
             new Theme("road", "road", Lang.t("ถนนของฉัน", "My road"), "map 28 8 360 544,clock 892 8 330 150,music 892 178 330 374,dock 28 572 1194 100,~gauge 408 0 464 196"),
             new Theme("map", "terrain", Lang.t("แผนที่นำ", "Map first"), "map 28 8 780 664,gauge 828 8 394 236,music 828 264 394 218,dock 828 502 394 170"),
-            new Theme("sky", "sky", Lang.t("ฟ้าตามจริง", "Real sky"), "map 812 8 410 664,gauge 28 322 376 230,music 424 322 368 230,dock 28 572 764 100,~clock 52 14 700 300"),
+            new Theme("sky", "sky", Lang.t("ฟ้าตามจริง", "Real sky"), "map 28 8 410 664,gauge 846 322 376 230,music 458 322 368 230,dock 458 572 764 100,~clock 482 14 700 300"),
             new Theme("dial", "rings", Lang.t("หน้าปัดกลาง", "Centre dial"), "map 28 8 330 664,gauge 378 8 494 544,clock 892 8 330 150,weather 892 178 330 120,music 892 318 330 234,dock 378 572 844 100"),
             new Theme("music", "bars", Lang.t("เพลงนำ", "Music first"), "map 28 8 330 544,~music 392 348 542 204,gauge 968 8 254 262,clock 968 290 254 262,dock 28 572 1194 100"),
-            new Theme("minimal", "glow", Lang.t("โล่ง", "Minimal"), "map 722 8 500 664,~gauge 60 42 620 360,~music 60 432 620 110,~dock 28 572 674 100"),
+            new Theme("minimal", "glow", Lang.t("โล่ง", "Minimal"), "map 28 8 500 664,~gauge 570 42 620 360,~music 570 432 620 110,~dock 548 572 674 100"),
             new Theme("now", "gauge", Lang.t("ดั้งเดิม", "Classic"), "map 28 8 330 664,clock 378 8 412 128,weather 810 8 412 128,gauge 378 156 420 396,music 818 156 404 396,dock 378 572 844 100")};
 
     final String id, background, name;
@@ -64,14 +69,16 @@ final class Theme {
         private final Theme theme;
         private final Bitmap picture;
         private final Look look;
+        private final boolean left;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF r = new RectF();
 
-        Thumb(Context c, Theme theme, Bitmap picture, Look look) {
+        Thumb(Context c, Theme theme, Bitmap picture, Look look, boolean left) {
             super(c);
             this.theme = theme;
             this.picture = picture;
             this.look = look;
+            this.left = left;
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -81,10 +88,14 @@ final class Theme {
             if (picture != null) {
                 float k = Math.max(w / picture.getWidth(), h / picture.getHeight()), pw = picture.getWidth() * k, ph = picture.getHeight() * k;
                 r.set((w - pw) / 2, (h - ph) / 2, (w + pw) / 2, (h + ph) / 2);
+                boolean turn = left && LiveView.turns(theme.background);
+                if (turn) { c.save(); c.scale(-1, 1, w / 2, 0); }
                 c.drawBitmap(picture, null, r, p);
+                if (turn) c.restore();
             } else c.drawColor(dark ? 0xFF17191C : 0xFFE3E9EE);
             for (Box b : theme.boxes) {
-                r.set(b.x * w / 1250, b.y * h / 696, (b.x + b.w) * w / 1250, (b.y + b.h) * h / 696);
+                float x = b.x(left);
+                r.set(x * w / 1250, b.y * h / 696, (x + b.w) * w / 1250, (b.y + b.h) * h / 696);
                 if (!b.bare) {
                     p.setColor(b.part.equals("map") ? dark ? 0xE6395A70 : 0xF0B9D4E4 : dark ? 0xC72A3036 : 0xD9FFFFFF);
                     c.drawRoundRect(r, 40 * s, 40 * s, p);

@@ -22,7 +22,7 @@ Enter your odometer once. CarOps adds the distance you drive from GPS while its 
 
 ## Your own car on the road
 
-![A car on a road in the evening, with the map, clock and music around it](docs/road.jpg)
+![A car driving along a road in the evening and following a bend](docs/road.gif)
 
 The My road theme shows your car from behind, on a road that follows your real drive.
 
@@ -31,7 +31,17 @@ The My road theme shows your car from behind, on a road that follows your real d
 - It is dry, wet, rainy, stormy or foggy like the weather outside, and the sun and light follow the clock.
 - Choose one of five cars and five colours, and the night sky.
 
-There are six more layouts, such as a large map, a big clock over a live sky, and a minimal one. Set the movement to full, gentle or off.
+Set the movement to full, gentle or off.
+
+## Seven layouts, for either side of the car
+
+![Seven themes, each with the map, speed and music in a different place](docs/themes.gif)
+
+Give the map most of the screen, put a big clock over a live sky, or keep it minimal. Pick one of four speedometers, or let the theme choose.
+
+![The same screen for a steering wheel on the right and on the left](docs/side.gif)
+
+CarOps asks which side your steering wheel is on when you first open it, and keeps the controls within reach. Change it later in Settings > Look.
 
 ## Glass you can tune
 
@@ -51,7 +61,7 @@ Speed comes from GPS, so there is nothing to wire up. The number turns red above
 
 ## Light, dark, and your own background
 
-![Different backgrounds in light and dark mode](docs/themes.gif)
+![Different backgrounds in light and dark mode](docs/backgrounds.gif)
 
 Switch by hand or let it change with the time of day. Choose a moving background, a still one, or your own photo, with any layout.
 

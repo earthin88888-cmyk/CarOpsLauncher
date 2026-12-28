@@ -52,7 +52,7 @@ final class Road {
     private final Gl gl;
     private final Gl.Program world, quad;
     private final Gl.Picture lamp;
-    private final float[] view; // The visible part, x y w h.
+    private final float[] view, seen; // The visible part, x y w h; and the same as drawn, mirrored where cars keep to the right.
 
     // Goals, set from outside.
     float hour = 12, speed, steer;
@@ -64,9 +64,10 @@ final class Road {
     private double t, distance, traffic;
     private boolean fresh = true;
 
-    Road(Gl gl, float[] view) throws IOException {
+    Road(Gl gl, float[] view, float[] seen) throws IOException {
         this.gl = gl;
         this.view = view;
+        this.seen = seen;
         world = gl.program(LiveView.WHOLE, "ground.glsl");
         quad = gl.program("#version 300 es\nin vec2 p;uniform vec4 r,v;out vec2 q;void main(){q=p*.5+.5;vec2 a=(r.xy+q*r.zw-v.xy)/v.zw;gl_Position=vec4(a.x*2.-1.,1.-a.y*2.,0,1);}", "quad.glsl");
         Bitmap b = lampPicture();
@@ -187,7 +188,7 @@ final class Road {
         GLES30.glUniform1i(world.at("road"), 1);
         GLES30.glUniform1i(world.at("nor"), 2);
         GLES30.glUniform1i(world.at("sky2"), 3);
-        GLES30.glUniform4fv(world.at("v"), 1, view, 0);
+        GLES30.glUniform4fv(world.at("v"), 1, seen, 0);
         GLES30.glUniform1f(world.at("sm"), two == one ? 0 : sky[two] / (sky[one] + sky[two]));
         GLES30.glUniform4f(world.at("sun"), sunX, sunY, sunUp, sunLow);
         GLES30.glUniform3fv(world.at("sc"), 1, sun, 0);
@@ -202,7 +203,7 @@ final class Road {
         GLES30.glEnable(GLES30.GL_BLEND);
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA);
         GLES30.glUseProgram(quad.id);
-        GLES30.glUniform4fv(quad.at("v"), 1, view, 0);
+        GLES30.glUniform4fv(quad.at("v"), 1, seen, 0);
         GLES30.glUniform1i(quad.at("a"), 0);
         GLES30.glUniform1i(quad.at("b"), 1);
         for (Thing o : things()) drawThing(o);

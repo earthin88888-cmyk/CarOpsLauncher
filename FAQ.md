@@ -167,6 +167,10 @@ Shortcuts > Car settings (ทางลัด > ตั้งค่ารถ).
 
 Settings > Theme, Car and road, or Background (ตั้งค่า > ธีม, รถและถนน, พื้นหลัง). Any background works with any theme.
 
+### My steering wheel is on the left
+
+Settings > Look > Steering wheel (ตั้งค่า > หน้าตา > พวงมาลัยอยู่ฝั่ง). The whole screen mirrors, so the controls are on your side and the map is on the other, and the road shows traffic on the right. A new install asks this once. After an update from an older version it stays on the right until you change it.
+
 ### The moving background is slow, hot or distracting
 
 Settings > Theme > Moving background (ตั้งค่า > ธีม > พื้นหลังเคลื่อนไหว): choose Gentle or Off. CarOps also draws fewer pixels by itself when the unit cannot keep up. If the unit cannot show it at all, CarOps falls back to a plain background; choosing a moving one again makes it try again.

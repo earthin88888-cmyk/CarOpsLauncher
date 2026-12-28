@@ -126,6 +126,8 @@ adb shell input keyevent KEYCODE_HOME
 
 ## 5. Check
 
+On a first install, CarOps asks which side the steering wheel is on. Ask the person to touch their side on the car screen, and Android may then ask about location. Maps appears only after that. Do not choose for them. Updates do not ask.
+
 Wait about 8 seconds, then:
 
 1. The `resolve-activity` command from step 3 must now answer `io.github.homelouis.carops/.MainActivity`.
@@ -139,7 +141,7 @@ Wait about 8 seconds, then:
    adb shell rm /data/local/tmp/carops.png
    ```
 
-   On some units the picture is sideways: turn it 90 degrees clockwise. You should see the clock, speedometer, music card, app bar, and Google Maps in the left card.
+   On some units the picture is sideways: turn it 90 degrees clockwise. You should see the clock, speedometer, music card, app bar, and Google Maps in its card (on the left for a right-hand steering wheel, on the right for a left-hand one).
 
 If 1, 2 or 3 fails, go back to the factory home screen and tell the person.
 

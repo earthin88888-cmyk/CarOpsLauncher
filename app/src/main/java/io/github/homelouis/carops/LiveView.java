@@ -37,7 +37,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     /** What the driver chose and what the car does now. The screen thread writes it, the drawing thread reads it. */
     static final class State {
         volatile String scene = "road", air = "dry", night = "city", car = "civic", colour = "grey", motion = "full";
-        volatile boolean dark, playing;
+        volatile boolean dark, playing, left; // left: the steering wheel is on the left, so the road is mirrored.
         volatile float speed, steer, hour = 12, share, dialX = 588, dialY = 400;
         volatile int code;
     }
@@ -47,7 +47,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     private final Runnable onFail;
     private final ExecutorService worker;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final float[] view = {0, 54, 1250, 696};
+    private final float[] view = {0, 54, 1250, 696}, seen = {0, 54, 1250, 696};
 
     // Screen thread.
     private boolean showing;
@@ -67,6 +67,9 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
     private volatile boolean busy = true, loaded;
     private volatile long shotDue;
     private String shotOf = "";
+
+    /** Backgrounds made to fit between the cards, which must be mirrored with them. */
+    static boolean turns(String scene) { return scene.equals("road") || scene.equals("bars"); }
 
     static boolean supported(Context c) {
         return c.getSystemService(ActivityManager.class).getDeviceConfigurationInfo().reqGlEsVersion >= 0x30000;
@@ -146,7 +149,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         shotOf = "";
         gl = new Gl(getContext().getAssets(), worker, this::queueEvent);
         try {
-            road = new Road(gl, view);
+            road = new Road(gl, view, seen);
             flat = gl.program(WHOLE, "flat.glsl");
         } catch (IOException e) {
             Log.e("CarOps", "background", e);
@@ -178,7 +181,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         if (done && !loaded) { loaded = true; measured = 0; }
         boolean moves = !still && (!state.scene.equals("road") && (!state.scene.equals("bars") || state.playing || sound > QUIET + .01f) || road.moving());
         busy = !done || moves;
-        String what = state.scene + state.car + state.colour + state.air + state.night + state.dark + state.code + Math.round(state.hour * 4);
+        String what = state.scene + state.car + state.colour + state.air + state.night + state.dark + state.left + state.code + Math.round(state.hour * 4);
         if (ok && (done || SystemClock.uptimeMillis() > shotDue + 6000) && (shotOf.isEmpty() || SystemClock.uptimeMillis() >= shotDue) && !what.equals(shotOf)) {
             shotOf = what;
             shoot();
@@ -211,11 +214,18 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         road.colour = s.colour;
         road.gentle = s.motion.equals("gentle");
         road.speed = still ? 0 : Math.max(0, s.speed);
-        road.steer = still ? 0 : s.steer;
+        road.steer = still ? 0 : s.left ? -s.steer : s.steer;
         if (s.scene.equals("road")) road.step(still ? 5 : dt);
     }
 
-    private boolean paint() { return state.scene.equals("road") ? road.draw() : paintFlat(); }
+    private boolean paint() {
+        boolean turn = state.left && turns(state.scene);
+        seen[0] = turn ? view[0] + view[2] : view[0];
+        seen[1] = view[1];
+        seen[2] = turn ? -view[2] : view[2];
+        seen[3] = view[3];
+        return state.scene.equals("road") ? road.draw() : paintFlat();
+    }
 
     private boolean paintFlat() {
         String scene = state.scene;
@@ -255,7 +265,7 @@ final class LiveView extends GLSurfaceView implements GLSurfaceView.Renderer, Ch
         GLES30.glUniform1i(flat.at("b"), 1);
         GLES30.glUniform1i(flat.at("c1"), 2);
         GLES30.glUniform1i(flat.at("c2"), 3);
-        GLES30.glUniform4fv(flat.at("v"), 1, view, 0);
+        GLES30.glUniform4fv(flat.at("v"), 1, seen, 0);
         GLES30.glUniform1i(flat.at("mode"), SCENES.indexOf(scene));
         GLES30.glUniform1f(flat.at("t"), (float) (t % 100_000) * (state.motion.equals("gentle") ? .6f : 1));
         GLES30.glUniform1f(flat.at("mixed"), mixed);

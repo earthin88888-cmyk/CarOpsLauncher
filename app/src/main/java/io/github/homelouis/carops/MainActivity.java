@@ -136,6 +136,7 @@ public class MainActivity extends Activity {
     private Bar songBar, volumeBar;
     private int playInk = 0xFF07243C;
     private GaugeView gauge;
+    private boolean askSide; // First start: which side is the steering wheel on?
     private LinearLayout strip;
     private Care.Item picked; // Chosen by tapping the strip; null shows the one due soonest.
     private long pickedAt;
@@ -229,7 +230,8 @@ public class MainActivity extends Activity {
         IntentFilter done = new IntentFilter(Update.RESULT);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(installs, done, RECEIVER_NOT_EXPORTED); else registerReceiver(installs, done);
         loadApps();
-        if (!drive.allowed() && state == null) askLocation();
+        askSide = !prefs.contains("side") && freshInstall();
+        if (!askSide && !drive.allowed() && state == null) askLocation();
     }
 
     @Override protected void onStart() {
@@ -249,7 +251,7 @@ public class MainActivity extends Activity {
         showAll();
         refreshWeather();
         started = true;
-        if (live != null) { live.onResume(); live.show(page == HOME && !updateShown); }
+        if (live != null) { live.onResume(); live.show(homeShown()); }
         dockMapSoon();
     }
 
@@ -347,7 +349,7 @@ public class MainActivity extends Activity {
         String key = page + section;
         wasDark = isDark();
         updateShown = mustUpdate();
-        boolean home = page == HOME && !updateShown;
+        boolean home = homeShown();
         String bg = background();
         boolean moving = LiveView.SCENES.contains(bg);
         look = new Look(Math.min(w / 1250f, h / 696f), wasDark || home && darkPicture(bg), prefs.getInt("glass", 4));
@@ -369,6 +371,9 @@ public class MainActivity extends Activity {
         if (updateShown) {
             coverMap();
             root.addView(updatePage(), new FrameLayout.LayoutParams(-1, -1));
+        } else if (askSide) {
+            coverMap();
+            root.addView(sidePage(), new FrameLayout.LayoutParams(-1, -1));
         } else if (page == HOME) {
             Theme theme = Theme.of(prefs.getString("theme", "now"));
             root.addView(theme.id.equals("now") ? home() : home(theme), new FrameLayout.LayoutParams(-1, -1));
@@ -430,6 +435,55 @@ public class MainActivity extends Activity {
                 if (mustUpdate() != updateShown) build();
             });
         });
+    }
+
+    private boolean homeShown() { return page == HOME && !updateShown && !askSide; }
+
+    /** False after an update: those drivers already know their screen. */
+    private boolean freshInstall() {
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return p.firstInstallTime == p.lastUpdateTime;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+    }
+
+    private View sidePage() {
+        LinearLayout sheet = box(true);
+        sheet.setClickable(true);
+        sheet.setGravity(Gravity.CENTER);
+        backdrop.applyGlass(sheet, 0, look.sheet);
+        TextView title = text(Lang.t("พวงมาลัยรถคุณอยู่ฝั่งไหน", "Which side is your steering wheel on?"), 38, look.ink, true);
+        title.setGravity(Gravity.CENTER);
+        sheet.addView(title, size(1100, -2, 0));
+        gap(sheet, 10);
+        TextView about = text(Lang.t("ปุ่มที่ใช้บ่อยจะอยู่ใกล้คนขับ เปลี่ยนทีหลังได้ที่ ตั้งค่า > หน้าตา", "The main buttons go near the driver. Change it later in Settings > Look"), 22, look.dim, false);
+        about.setGravity(Gravity.CENTER);
+        sheet.addView(about, size(1100, -2, 0));
+        gap(sheet, 34);
+        LinearLayout both = box(false);
+        for (String side : new String[]{"left", "right"}) {
+            LinearLayout card = box(true);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(px(24), px(24), px(24), px(20));
+            card.addView(new SideView(this, look, side.equals("left")), size(-1, 0, 1));
+            gap(card, 14);
+            String name = side.equals("left") ? Lang.t("พวงมาลัยซ้าย", "Left") : Lang.t("พวงมาลัยขวา", "Right");
+            TextView t = text(name, 28, look.ink, true);
+            t.setGravity(Gravity.CENTER);
+            card.addView(t, size(-1, -2, 0));
+            card.setContentDescription(name);
+            press(card, look.soft, 30, v -> {
+                askSide = false;
+                prefs.edit().putString("side", side).apply();
+                enter = true;
+                build();
+                if (!drive.allowed()) askLocation();
+            });
+            if (both.getChildCount() > 0) gap(both, 28);
+            both.addView(card, size(480, 340, 0));
+        }
+        sheet.addView(both, size(-2, -2, 0));
+        return sheet;
     }
 
     private void installUpdate() {
@@ -536,7 +590,19 @@ public class MainActivity extends Activity {
         gap(right, 20);
         right.addView(dock(1, false), size(-1, 0, 100));
         all.addView(right, size(0, -1, 1));
+        if (left()) for (LinearLayout l : new LinearLayout[]{all, top, mid}) mirror(l);
         return all;
+    }
+
+    /** The steering wheel is on the left. */
+    private boolean left() { return prefs.getString("side", "right").equals("left"); }
+
+    private static void mirror(LinearLayout l) {
+        for (int i = 1; i < l.getChildCount(); i++) {
+            View v = l.getChildAt(i);
+            l.removeViewAt(i);
+            l.addView(v, 0);
+        }
     }
 
     /** The home screen of every theme but the classic one, which stretches in its own way. */
@@ -552,7 +618,7 @@ public class MainActivity extends Activity {
             View v = b.part.equals("map") ? mapCard() : b.part.equals("gauge") ? gaugeCard(h, b.bare) : b.part.equals("clock") ? clockCard(w, h, b.bare, theme.has("weather"))
                     : b.part.equals("weather") ? weatherCard() : b.part.equals("music") ? b.bare ? h > 150 ? musicStage() : musicLine() : musicCard(w, h) : dock(h > 130 ? 2 : 1, b.bare);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(w), px(h));
-            lp.leftMargin = px(b.x * kx);
+            lp.leftMargin = px(b.x(left()) * kx);
             lp.topMargin = px(b.y * ky);
             all.addView(v, lp);
             if (!arrive || b.part.equals("map")) continue; // The real map window must not chase a moving card.
@@ -851,6 +917,7 @@ public class MainActivity extends Activity {
         View screen = cell(symbol(R.drawable.ic_screen, look.ink), true, Lang.t("ทางลัด", "Shortcuts"), icon, words, look.ink);
         press(screen, 0, 26, v -> { quick = !quick; if (quick && panelOverMap()) coverMap(); build(); });
         cells.add(screen);
+        if (left()) { cells.add(0, cells.remove(cells.size() - 2)); cells.add(0, cells.remove(cells.size() - 1)); } // Shortcuts and apps stay next to the driver.
         int each = cells.size() / rows;
         LinearLayout line = null;
         for (int i = 0; i < cells.size(); i++) {
@@ -882,8 +949,8 @@ public class MainActivity extends Activity {
         p.addView(sliderRow(Lang.t("ความทึบกระจก", "Glass opacity"), glassSlider()), size(-1, 56, 0));
         gap(p, 16);
         p.addView(pill(Lang.t("ตั้งค่ารถ", "Car settings"), look.soft, look.ink, v -> openCarSettings()), size(-1, 60, 0));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(500), -2, Gravity.END | Gravity.BOTTOM);
-        lp.setMargins(0, 0, px(28), px(140));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(500), -2, (left() ? Gravity.START : Gravity.END) | Gravity.BOTTOM);
+        lp.setMargins(px(28), 0, px(28), px(140));
         cover.addView(p, lp);
         cover.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
         return cover;
@@ -959,6 +1026,7 @@ public class MainActivity extends Activity {
                 LinearLayout looks = box(true);
                 c.addView(scroll(looks), size(-1, 0, 1));
                 c = looks;
+                row(c, Lang.t("พวงมาลัยอยู่ฝั่ง", "Steering wheel"), Lang.t("ปุ่มที่ใช้บ่อยจะอยู่ใกล้คนขับ", "Keeps the main buttons near the driver"), segments("side", "right", false, "left", Lang.t("ซ้าย", "Left"), "right", Lang.t("ขวา", "Right")), -2, 66);
                 row(c, Lang.t("ไอคอน", "Icons"), Lang.t("โลหะเรียบ หรือลายเส้น", "Smooth metal, or lines"), iconChoice(), -2, 66);
                 row(c, Lang.t("หน้าปัดความเร็ว", "Speedometer"), Lang.t("ธีมถนนกับโล่งใช้ตัวเลขล้วน", "Not in My road or Minimal"), segments("dial", AUTO, false, AUTO, Lang.t("ตามธีม", "By theme"), "ticks", Lang.t("ขีด", "Marks"), "metal", Lang.t("โลหะ", "Metal"), "glow", Lang.t("วงแสง", "Ring"), "line", Lang.t("เส้นแสง", "Line")), -2, 66);
                 row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "auto", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
@@ -1160,6 +1228,7 @@ public class MainActivity extends Activity {
         }
         scene.scene = bg;
         scene.dark = look.dark;
+        scene.left = left();
         scene.motion = prefs.getString("motion", "full");
         scene.car = prefs.getString("car", "civic");
         scene.colour = prefs.getString("carColour", "grey");
@@ -1249,7 +1318,7 @@ public class MainActivity extends Activity {
                 if (on) ring.setStroke(px(4), look.accent);
                 frame.setBackground(ring);
                 frame.setPadding(px(6), px(6), px(6), px(6));
-                Theme.Thumb pic = new Theme.Thumb(this, t, thumb(t.background), look);
+                Theme.Thumb pic = new Theme.Thumb(this, t, thumb(t.background), look, left());
                 pic.setBackground(round(look.soft, 18));
                 pic.setClipToOutline(true);
                 frame.addView(pic, new FrameLayout.LayoutParams(-1, -1));

@@ -19,6 +19,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
+import android.graphics.Outline;
 import android.graphics.Rect;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.BitmapDrawable;
@@ -44,6 +45,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -464,9 +466,16 @@ public class MainActivity extends Activity {
         for (String side : new String[]{"left", "right"}) {
             LinearLayout card = box(true);
             card.setGravity(Gravity.CENTER);
-            card.setPadding(px(24), px(24), px(24), px(20));
-            card.addView(new SideView(this, look, side.equals("left")), size(-1, 0, 1));
-            gap(card, 14);
+            card.setPadding(px(10), px(10), px(10), px(20));
+            ImageView car = new ImageView(this);
+            car.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            car.setImageResource(side.equals("left") ? look.dark ? R.drawable.side_left_dark : R.drawable.side_left_light : look.dark ? R.drawable.side_right_dark : R.drawable.side_right_light);
+            car.setClipToOutline(true);
+            car.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), px(22)); }
+            });
+            card.addView(car, size(-1, 0, 1));
+            gap(card, 16);
             String name = side.equals("left") ? Lang.t("พวงมาลัยซ้าย", "Left") : Lang.t("พวงมาลัยขวา", "Right");
             TextView t = text(name, 28, look.ink, true);
             t.setGravity(Gravity.CENTER);
@@ -480,7 +489,7 @@ public class MainActivity extends Activity {
                 if (!drive.allowed()) askLocation();
             });
             if (both.getChildCount() > 0) gap(both, 28);
-            both.addView(card, size(480, 340, 0));
+            both.addView(card, size(540, 334, 0));
         }
         sheet.addView(both, size(-2, -2, 0));
         return sheet;

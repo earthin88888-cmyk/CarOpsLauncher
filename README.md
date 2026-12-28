@@ -39,7 +39,7 @@ Set the movement to full, gentle or off.
 
 Give the map most of the screen, put a big clock over a live sky, or keep it minimal. Pick one of four speedometers, or let the theme choose.
 
-![The same screen for a steering wheel on the right and on the left](docs/side.gif)
+![The first-start question about the steering wheel, then the home screen for each side](docs/side.gif)
 
 CarOps asks which side your steering wheel is on when you first open it, and keeps the controls within reach. Change it later in Settings > Look.
 

@@ -35,6 +35,7 @@ final class GaugeView extends View {
         this.speed = speed;
         this.over = over;
         if (anim != null) anim.cancel();
+        if (digital) { invalidate(); return; }
         anim = ValueAnimator.ofFloat(shown, Math.min(MAX, Math.max(0, speed)));
         anim.setDuration(700);
         anim.setInterpolator(new LinearInterpolator());
@@ -56,7 +57,30 @@ final class GaugeView extends View {
         super.onDetachedFromWindow();
     }
 
+    boolean digital;
+
+    private void drawDigital(Canvas c) {
+        float scale = Math.min(getWidth() / 178f, getHeight() / 214f);
+        c.translate(getWidth() / 2f, getHeight() / 2f);
+        c.scale(scale, scale);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(Look.face(getContext(), true));
+        p.setColor(over ? 0xFFFF5252 : look.ink);
+        p.setTextSize(100);
+        String value = speed < 0 ? "–" : Integer.toString(speed);
+        p.setTextSize(100 * Math.min(1f, 170f / p.measureText(value)));
+        c.drawText(value, 0, 0, p);
+        p.setTextSize(24);
+        p.setColor(look.accent);
+        c.drawText("km/h", 0, 35, p);
+        p.setTextSize(18);
+        p.setColor(look.dim);
+        if (trip != null) c.drawText(tripName + " " + trip, 0, 67, p);
+        if (fuel != null) c.drawText(fuel + " km/L", 0, 93, p);
+    }
+
     @Override protected void onDraw(Canvas c) {
+        if (digital) { drawDigital(c); return; }
         float s = Math.min(getWidth() / 360f, getHeight() / 292f);
         c.translate(getWidth() / 2f, (getHeight() - 292 * s) / 2 + 170 * s);
         c.scale(s, s);

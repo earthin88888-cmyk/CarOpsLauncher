@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isDark() {
-        String m = prefs.getString("mode", "auto");
+        String m = prefs.getString("mode", "dark");
         int h = java.time.LocalTime.now().getHour();
         return m.equals("dark") || m.equals("auto") && (h >= 18 || h < 6);
     }
@@ -472,7 +472,129 @@ public class MainActivity extends Activity {
         showWeather();
     }
 
+    private boolean premium() { return prefs.getBoolean("premium", true); }
+
+    private View premiumHome() {
+        LinearLayout pageView = box(true);
+        pageView.setPadding(px(12), 0, px(12), px(10));
+        LinearLayout head = box(false);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(px(14), 0, px(14), 0);
+        TextView brand = text("D-MAX   |   HI-LANDER", 29, look.ink, true);
+        brand.getPaint().setTextSkewX(-.18f);
+        head.addView(brand, size(0, -2, 1));
+        date = text("", 18, look.dim, false);
+        date.setSingleLine(false);
+        date.setGravity(Gravity.END);
+        head.addView(date);
+        if (prefs.getBoolean("wx", true)) {
+            gap(head, 22);
+            head.addView(weatherCard(), size(315, 58, 0));
+        }
+        gap(head, 22);
+        clock = text("", 39, look.ink, true);
+        head.addView(clock);
+        gap(head, 20);
+        head.addView(round(R.drawable.ic_screen, Lang.t("ทางลัด", "Shortcuts"), 56, 30,
+                look.soft, look.ink, v -> { quick = true; build(); }), size(56, 56, 0));
+        pageView.addView(head, size(-1, 70, 0));
+
+        LinearLayout body = box(false);
+        body.addView(mapCard(), size(0, -1, 42));
+        gap(body, 12);
+        LinearLayout right = box(true);
+        right.addView(gaugeCard(), size(-1, 0, 1));
+        gap(right, 12);
+        right.addView(premiumMusic(), size(-1, 178, 0));
+        body.addView(right, size(0, -1, 58));
+        pageView.addView(body, size(-1, 0, 1));
+        gap(pageView, 12);
+        pageView.addView(premiumDock(), size(-1, 96, 0));
+        return pageView;
+    }
+
+    private View premiumMusic() {
+        LinearLayout panel = box(false);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(px(18), 0, px(18), 0);
+        backdrop.applyGlass(panel, 24, 0);
+        art = new ImageView(this);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.setBackground(round(look.soft, 16));
+        art.setClipToOutline(true);
+        art.setOnClickListener(v -> openPlayer());
+        panel.addView(art, size(132, 132, 0));
+        gap(panel, 18);
+        LinearLayout info = box(true);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setOnClickListener(v -> openPlayer());
+        song = text("", 26, look.ink, true);
+        artist = text("", 19, look.dim, false);
+        info.addView(song, size(-1, -2, 0));
+        info.addView(artist, size(-1, -2, 0));
+        gap(info, 15);
+        songBar = new Bar(look.line, look.accent);
+        info.addView(songBar, size(-1, 5, 0));
+        panel.addView(info, size(0, -1, 1));
+        gap(panel, 14);
+        LinearLayout controls = box(true);
+        LinearLayout keys = box(false);
+        keys.setGravity(Gravity.CENTER);
+        keys.addView(round(R.drawable.ic_prev, Lang.t("เพลงก่อนหน้า", "Previous"), 72, 34, 0, look.ink, v -> control(-1)), size(72, 72, 0));
+        play = round(R.drawable.ic_play, Lang.t("เล่นหรือหยุด", "Play or pause"), 72, 38, 0xFFFFFFFF, 0xFF07243C, v -> control(0));
+        keys.addView(play, size(72, 72, 0));
+        keys.addView(round(R.drawable.ic_next, Lang.t("เพลงถัดไป", "Next"), 72, 34, 0, look.ink, v -> control(1)), size(72, 72, 0));
+        controls.addView(keys, size(-1, 76, 0));
+        gap(controls, 6);
+        LinearLayout vol = box(false);
+        vol.setGravity(Gravity.CENTER_VERTICAL);
+        vol.setBackground(round(0xFF182D40, 28));
+        mute = round(R.drawable.ic_vol, Lang.t("ปิดเสียง", "Mute"), 56, 26, 0, 0xFFFFFFFF, v -> changeVolume(AudioManager.ADJUST_TOGGLE_MUTE));
+        vol.addView(mute, size(56, 56, 0));
+        vol.addView(round(R.drawable.ic_minus, Lang.t("ลดเสียง", "Volume down"), 56, 26, 0, 0xFFFFFFFF, v -> changeVolume(AudioManager.ADJUST_LOWER)), size(56, 56, 0));
+        LinearLayout level = box(true);
+        volume = text("", 18, 0xFFFFFFFF, true);
+        volume.setGravity(Gravity.CENTER);
+        volumeBar = new Bar(0x47FFFFFF, 0xFFFFFFFF);
+        level.addView(volume, size(-1, -2, 0));
+        level.addView(volumeBar, size(-1, 4, 0));
+        vol.addView(level, size(0, -2, 1));
+        vol.addView(round(R.drawable.ic_plus, Lang.t("เพิ่มเสียง", "Volume up"), 56, 26, 0, 0xFFFFFFFF, v -> changeVolume(AudioManager.ADJUST_RAISE)), size(56, 56, 0));
+        controls.addView(vol, size(-1, 56, 0));
+        panel.addView(controls, size(256, -2, 0));
+        return panel;
+    }
+
+    private void premiumKey(LinearLayout bar, int res, String title, int color, View.OnClickListener action) {
+        View key = cell(getDrawable(res), true, title, 38, 18, color);
+        press(key, 0, 18, action);
+        bar.addView(key, size(0, -1, 1));
+    }
+
+    private View premiumDock() {
+        LinearLayout bar = box(false);
+        backdrop.applyGlass(bar, 24, 0);
+        premiumKey(bar, R.drawable.ic_map, Lang.t("แผนที่", "Map"), look.accent, v -> openMaps());
+        premiumKey(bar, R.drawable.ic_music, Lang.t("เพลง", "Music"), look.ink, v -> openPlayer());
+        premiumKey(bar, R.drawable.ic_phone, "CarPlay", look.ink, v -> {
+            for (App a : apps) {
+                String label = a.label.trim().toLowerCase(Locale.ROOT);
+                if (label.matches("(zlink|tlink|carletter|autokit|carplay)[0-9 ]*")) {
+                    launch(a.component);
+                    return;
+                }
+            }
+            go(APPS);
+            say(Lang.t("เลือกแอป CarPlay ของจอ", "Select your CarPlay app"));
+        });
+        premiumKey(bar, R.drawable.ic_car, Lang.t("ดูแลรถ", "Car care"), look.ink, v -> go(CARE));
+        premiumKey(bar, R.drawable.ic_apps, Lang.t("แอป", "Apps"), look.ink, v -> go(APPS));
+        premiumKey(bar, R.drawable.ic_settings, Lang.t("ตั้งค่า", "Settings"), look.ink, v -> go(SETTINGS));
+        return bar;
+    }
+
     private View home() {
+        if (premium()) return premiumHome();
         LinearLayout all = box(false);
         all.setPadding(px(28), px(8), px(28), px(24));
         all.addView(mapCard(), size(330, -1, 0));
@@ -552,9 +674,9 @@ public class MainActivity extends Activity {
         card.setPadding(px(28), 0, px(24), 0);
         backdrop.applyGlass(card, 30, 0);
         wxIcon = icon(R.drawable.ic_cloud, look.ink);
-        card.addView(wxIcon, size(62, 62, 0));
+        card.addView(wxIcon, size(premium() ? 34 : 62, premium() ? 34 : 62, 0));
         gap(card, 20);
-        wxTemp = text("", 54, look.ink, false);
+        wxTemp = text("", premium() ? 26 : 54, look.ink, false);
         card.addView(wxTemp);
         gap(card, 20);
         LinearLayout words = box(true);
@@ -578,7 +700,16 @@ public class MainActivity extends Activity {
         });
         gauge.setOnLongClickListener(v -> car.trip >= 0 && editMeter());
         showCar();
-        card.addView(gauge, size(-1, 0, 1));
+        if (premium()) {
+            LinearLayout hero = box(false);
+            gauge.digital = true;
+            hero.addView(gauge, size(178, -1, 0));
+            ImageView truck = new ImageView(this);
+            truck.setImageResource(R.drawable.dmax_pearl);
+            truck.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            hero.addView(truck, size(0, -1, 1));
+            card.addView(hero, size(-1, 0, 1));
+        } else card.addView(gauge, size(-1, 0, 1));
         gauge.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> {
             int[] a = new int[2], o = new int[2];
             v.getLocationInWindow(a);
@@ -702,7 +833,7 @@ public class MainActivity extends Activity {
         press(all, 0, 26, v -> go(APPS));
         bar.addView(all, size(0, -1, 1));
         View screen = cell(getDrawable(R.drawable.ic_screen), true, Lang.t("ทางลัด", "Shortcuts"), 40, 18, look.ink);
-        press(screen, 0, 26, v -> { quick = !quick; build(); });
+        press(screen, 0, 26, v -> { page = HOME; quick = !quick; build(); });
         bar.addView(screen, size(0, -1, 1));
         return bar;
     }
@@ -720,7 +851,7 @@ public class MainActivity extends Activity {
         head.addView(pill(Lang.t("ปิด", "Close"), look.soft, look.ink, v -> { quick = false; build(); }), size(-2, 52, 0));
         p.addView(head, size(-1, -2, 0));
         gap(p, 16);
-        p.addView(segments("mode", "auto", true, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), size(-1, 66, 0));
+        p.addView(segments("mode", "dark", true, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), size(-1, 66, 0));
         gap(p, 16);
         p.addView(pill(Lang.t("เปลี่ยนพื้นหลัง", "Change background"), look.soft, look.ink, v -> { section = "bg"; go(SETTINGS); }), size(-1, 60, 0));
         gap(p, 16);
@@ -738,6 +869,7 @@ public class MainActivity extends Activity {
 
     private void appsPage(LinearLayout sheet) {
         header(sheet, Lang.t("แอปทั้งหมด", "All apps"));
+        if (premium()) sheet.addView(dock(), size(-1, 100, 0));
         sheet.addView(appGrid(6, apps, a -> launch(a.component), null), size(-1, 0, 1));
     }
 
@@ -806,7 +938,8 @@ public class MainActivity extends Activity {
     private void fillSection(LinearLayout c) {
         switch (section) {
             case "look":
-                row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "auto", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
+                row(c, "D-MAX Hi-Lander", Lang.t("ปิดเพื่อใช้หน้าหลัก CarOps เดิม", "Turn off for the original CarOps layout"), toggle("premium"), 104, 60);
+                row(c, Lang.t("โหมดสี", "Colour mode"), Lang.t("อัตโนมัติ: มืดช่วง 18:00 ถึง 06:00", "Auto: dark from 18:00 to 06:00"), segments("mode", "dark", false, "light", Lang.t("สว่าง", "Light"), "dark", Lang.t("มืด", "Dark"), "auto", Lang.t("อัตโนมัติ", "Auto")), -2, 66);
                 row(c, Lang.t("ความสว่างหน้าจอ", "Screen brightness"), canBright() ? Lang.t("ปรับความสว่างของจอรถ", "Adjusts the car screen") : Lang.t("ต้องเปิดสิทธิ์ก่อน แตะแถบเพื่อเปิด", "Needs permission. Tap the slider to allow"), brightness(), 440, 56);
                 row(c, Lang.t("ความทึบของกระจก", "Glass opacity"), Lang.t("ทึบขึ้นจะอ่านง่ายตอนแดดแรง", "Higher is easier to read in bright sun"), glassSlider(), 440, 56);
                 row(c, Lang.t("แสงพื้นหลังตามความเร็ว", "Background glow follows speed"), Lang.t("ใช้กับพื้นหลังมาตรวัด ปิดถ้าเครื่องหน่วง", "For the gauge background. Turn off if the unit lags"), toggle("glow"), 104, 60);

@@ -23,7 +23,7 @@ final class Look {
         this.glassLevel = glassLevel;
         ink = dark ? 0xFFF4F7F9 : 0xFF0E1317;
         dim = dark ? 0xFFB3BEC7 : 0xFF46525C;
-        accent = dark ? 0xFF4DB5FF : 0xFF0069C2;
+        accent = dark ? 0xFF39E7DB : 0xFF0069C2;
         onAccent = dark ? 0xFF07121B : 0xFFFFFFFF;
         soft = dark ? 0x24FFFFFF : 0x1A0E1317;
         warn = dark ? 0xFFFF9179 : 0xFFB3260A;
@@ -32,8 +32,8 @@ final class Look {
         edge = dark ? 0x6BFFFFFF : 0xFFFFFFFF;
         edge2 = dark ? 0x14FFFFFF : 0x66FFFFFF;
         ring = dark ? 0xFF24292E : 0xFFC3CED7;
-        glow = dark ? 0xFF0E6CB4 : 0xFF58B4F5;
-        glassRgb = dark ? 0x262B30 : 0xFFFFFF;
+        glow = dark ? 0xFF166471 : 0xFF58B4F5;
+        glassRgb = dark ? 0x112431 : 0xFFFFFF;
     }
 
     int px(float units) { return Math.round(units * u); }
